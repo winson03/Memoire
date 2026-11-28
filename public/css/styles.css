@@ -939,7 +939,7 @@ textarea.input { line-height: 1.5; resize: vertical; }
 .imp-bar-link { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 12px; color: rgba(58,50,42,0.45); }
 .imp-bar-link svg { width: 20px; height: 20px; flex: none; }
 .imp-bar-link input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 16px; color: var(--ink); padding: 12px 0; }
-.imp-bar-folder { flex: 0 0 auto; max-width: 180px; border: 0; border-left: 1px solid rgba(58,50,42,0.1); background: transparent; color: var(--ink); font-size: 14.5px; padding: 0 12px; outline: none; cursor: pointer; }
+.imp-bar-folder { flex: 0 0 auto; max-width: 180px; border: 0; box-shadow: inset 1px 0 0 rgba(58,50,42,0.1); background: transparent; color: var(--ink); font-size: 14.5px; padding: 0 12px; outline: none; cursor: pointer; }
 .imp-bar-folder:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .imp-bar-go { padding: 12px 26px; border-radius: 12px; }
 .imp-msg { min-height: 20px; margin: 10px 2px 0; font-size: 14px; color: rgba(58,50,42,0.62); }
@@ -1021,6 +1021,6 @@ li[data-status="error"] .imp-state { color: #b24a32; }
   .imp-setup { padding: 24px 20px; }
   .imp-bar { flex-wrap: wrap; }
   .imp-bar-link { flex-basis: 100%; }
-  .imp-bar-folder { flex: 1 1 auto; max-width: none; border-left: 0; background: rgba(58,50,42,0.05); border-radius: 10px; padding: 10px 12px; }
+  .imp-bar-folder { flex: 1 1 auto; max-width: none; box-shadow: none; background: rgba(58,50,42,0.05); border-radius: 10px; padding: 10px 12px; }
   .imp-tabs { width: 100%; } .imp-tabs button { flex: 1; }
 }
