@@ -748,6 +748,14 @@ textarea.input { line-height: 1.5; resize: vertical; }
 .chooser { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 4px; max-height: 45vh; overflow-y: auto; }
 .chooser-opt { text-align: left; padding: 11px 14px; border-radius: 10px; border: 1px solid rgba(58,50,42,0.14); background: rgba(255,255,255,0.65); font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; transition: border-color .15s, background .15s; }
 .chooser-opt:hover { border-color: var(--accent); background: rgba(194,104,62,0.08); }
+.chooser-opt[hidden] { display: none; }
+.chooser-search { display: flex; align-items: center; gap: 9px; margin: 14px 0 0; padding: 0 12px; border-radius: 11px; background: #FFFDF9; box-shadow: 0 0 0 1px rgba(58,50,42,0.12); color: rgba(58,50,42,0.5); transition: box-shadow .2s; }
+.chooser-search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.chooser-search svg { width: 17px; height: 17px; flex: none; }
+.chooser-search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 15px; color: var(--ink); padding: 11px 0; }
+.chooser-search input::-webkit-search-cancel-button { cursor: pointer; }
+.chooser-search + .chooser { margin-top: 10px; }
+.dialog-card .chooser-none { margin: 4px 2px; font-size: 13.5px; color: rgba(58,50,42,0.6); }
 /* Always leave a clear gap above the buttons. A dialog ending in a <select>
    (the folder import) had none, so they sat flush against it. When the actions
    follow an element that already carries a bottom margin, top up the

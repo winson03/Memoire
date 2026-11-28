@@ -160,6 +160,48 @@ document.addEventListener('click', (e) => {
 document.addEventListener('submit', (e) => { if (!e.defaultPrevented) showPageLoader(); });
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// Long pick lists (folders, collections, stories): add a search box above the
+// options. Typing filters by name; Enter picks the first match. Options with
+// an empty id ("No folder" etc.) always stay visible.
+function addChooserSearch(backdrop, placeholder) {
+  const list = backdrop.querySelector('.chooser');
+  if (!list) return;
+  const opts = Array.from(list.querySelectorAll('.chooser-opt'));
+  if (opts.length < 7) return;
+  const wrap = document.createElement('label');
+  wrap.className = 'chooser-search';
+  wrap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input type="search" autocomplete="off" spellcheck="false">';
+  const input = wrap.querySelector('input');
+  input.placeholder = placeholder || 'Search';
+  input.setAttribute('aria-label', placeholder || 'Search');
+  const none = document.createElement('p');
+  none.className = 'chooser-none';
+  none.hidden = true;
+  list.parentNode.insertBefore(wrap, list);
+  list.appendChild(none);
+  const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  input.addEventListener('input', () => {
+    const q = norm(input.value);
+    let shown = 0;
+    opts.forEach((o) => {
+      const keep = !q || o.dataset.id === '' || norm(o.textContent).includes(q);
+      o.hidden = !keep;
+      if (keep && o.dataset.id !== '') shown += 1;
+    });
+    none.hidden = !q || shown > 0;
+    none.textContent = 'Nothing matches “' + input.value.trim() + '”';
+    list.scrollTop = 0;
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const first = opts.find((o) => !o.hidden && (o.dataset.id !== '' || !input.value.trim()));
+    if (first) first.click();
+  });
+  // Focus on computers only, so phones don't throw the keyboard up at once.
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => input.focus(), 30);
+}
 function escapeAttr(s) { return escapeHtml(s); }
 
 // ── Fast preview (admin-only switch on /settings) ────────────────────────────
@@ -2507,6 +2549,7 @@ function openEndingsChooser(ids) {
     opts.map((st) => `<button type="button" class="chooser-opt" data-id="${st.id}">${escapeHtml(st.title)}</button>`).join('') +
     '</div><div class="dialog-actions"><button type="button" class="dialog-cancel">Cancel</button></div></div>';
   document.body.appendChild(backdrop);
+  addChooserSearch(backdrop, 'Search stories');
   const close = () => backdrop.remove();
   backdrop.addEventListener('click', close);
   backdrop.querySelector('.dialog-card').addEventListener('click', (e) => e.stopPropagation());
@@ -2739,6 +2782,7 @@ function initLibraryMosaic() {
       opts.map((f) => `<button type="button" class="chooser-opt" data-id="${f.id}">${escapeHtml(f.name)}</button>`).join('') +
       '</div><div class="dialog-actions"><button type="button" class="dialog-cancel">Cancel</button></div></div>';
     document.body.appendChild(backdrop);
+    addChooserSearch(backdrop, 'Search folders');
     const close = () => backdrop.remove();
     backdrop.addEventListener('click', close);
     backdrop.querySelector('.dialog-card').addEventListener('click', (e) => e.stopPropagation());
@@ -3106,6 +3150,7 @@ function initGallery() {
       opts.map((c) => `<button type="button" class="chooser-opt" data-id="${c.id}">${escapeHtml(c.name)}</button>`).join('') +
       '</div><div class="dialog-actions"><button type="button" class="dialog-cancel">Cancel</button></div></div>';
     document.body.appendChild(backdrop);
+    addChooserSearch(backdrop, 'Search collections');
     const close = () => backdrop.remove();
     backdrop.addEventListener('click', close);
     backdrop.querySelector('.dialog-card').addEventListener('click', (e) => e.stopPropagation());
