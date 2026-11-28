@@ -7,6 +7,7 @@ const os = require('os');
 const router = express.Router();
 const { ensureAuth } = require('../middleware/auth');
 const { Books, Folders, Media, Favourites, Notifications } = require('../lib/queries');
+const db = require('../lib/db');
 const { THEME_KEYS } = require('../lib/themes');
 const storage = require('../lib/storage');
 const pdf = require('../lib/pdf');
@@ -293,6 +294,81 @@ router.post('/stories/bulk-endings', (req, res) => {
   });
 
   res.json({ ok: true, moved, skipped, parent: { id: parent.id, title: parent.title } });
+});
+
+// ── Endings built from inside the story ──────────────────────────────────────
+// The story's own photos are what every reader sees; each ending is a child
+// book shown as a tab after them. These act at once (like uploads and
+// reorders), so the editor can move photos between the story and its endings.
+
+// The story that owns the endings, or null when :id isn't one of yours or is
+// itself an ending (nesting is one level only).
+function endingsParent(req) {
+  const book = Books.findById(parseInt(req.params.id, 10));
+  if (!ownerOnly(book, req) || book.parent_book_id) return null;
+  return book;
+}
+function ownEnding(parent, raw) {
+  const e = Books.findById(parseInt(raw, 10));
+  return e && e.parent_book_id === parent.id ? e : null;
+}
+const moveMediaStmt = db.prepare('UPDATE media SET book_id = ?, position = ? WHERE id = ?');
+
+// Move photos to the story, to an ending, or into a brand-new ending.
+// body: { media_ids: [..], to: 'story' | <ending id> | 'new', label? }
+// "new" with no media_ids makes an empty ending.
+router.post('/stories/:id/endings/move', (req, res) => {
+  const parent = endingsParent(req);
+  if (!parent) return res.status(403).json({ error: 'You can only change endings on your own story.' });
+  const family = new Set([parent.id, ...Books.listEndings(parent.id).map((e) => e.id)]);
+  const ids = (Array.isArray(req.body.media_ids) ? req.body.media_ids : [])
+    .map((n) => parseInt(n, 10)).filter(Boolean)
+    .filter((id) => { const m = Media.findById(id); return m && family.has(m.book_id) && m.kind !== 'cover'; });
+
+  let target;
+  if (req.body.to === 'story') target = parent;
+  else if (req.body.to === 'new') {
+    if (!ids.length && req.body.media_ids && req.body.media_ids.length) return res.status(400).json({ error: 'Those photos aren’t in this story.' });
+    const n = Books.listEndings(parent.id).length + 1;
+    const label = String(req.body.label || '').trim().slice(0, 60) || `Ending ${n}`;
+    target = Books.create({
+      user_id: parent.user_id, title: `${parent.title} · ${label}`, author: parent.author,
+      series: parent.series, collection: parent.collection, folder_id: parent.folder_id,
+      status: parent.status, theme: parent.theme, year: parent.year, blurb: '', type: 'story',
+    });
+    Books.setCoverMode(target.id, 'first');
+    target = Books.setParent(target.id, parent.id, label);
+  } else target = ownEnding(parent, req.body.to);
+  if (!target) return res.status(400).json({ error: 'Pick the story or one of its endings.' });
+
+  let pos = Media.nextPosition(target.id);
+  db.transaction(() => { ids.forEach((id) => moveMediaStmt.run(target.id, pos++, id)); })();
+  res.json({ ok: true, moved: ids.length, to: target.id === parent.id ? 'story' : target.id, label: target.ending_label || null });
+});
+
+// Put an ending's photos back onto the end of the story and remove the ending.
+router.post('/stories/:id/endings/:endingId/join', (req, res) => {
+  const parent = endingsParent(req);
+  const ending = parent && ownEnding(parent, req.params.endingId);
+  if (!ending) return res.status(404).json({ error: 'Ending not found.' });
+  let pos = Media.nextPosition(parent.id);
+  // An uploaded cover of the ending goes with it; its file is freed too.
+  db.prepare("SELECT telegram_file_id FROM media WHERE book_id = ? AND kind = 'cover'").all(ending.id)
+    .forEach((c) => { if (c.telegram_file_id) storage.remove(c.telegram_file_id); });
+  db.transaction(() => {
+    Media.listForBook(ending.id).forEach((m) => moveMediaStmt.run(parent.id, pos++, m.id));
+    Books.remove(ending.id);
+  })();
+  res.json({ ok: true });
+});
+
+// Turn an ending back into a story of its own.
+router.post('/stories/:id/endings/:endingId/split', (req, res) => {
+  const parent = endingsParent(req);
+  const ending = parent && ownEnding(parent, req.params.endingId);
+  if (!ending) return res.status(404).json({ error: 'Ending not found.' });
+  Books.setParent(ending.id, null, null);
+  res.json({ ok: true, id: ending.id });
 });
 
 // ── Create / Update story ─────────────────────────────────────────────────────

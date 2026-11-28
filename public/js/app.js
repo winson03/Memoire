@@ -779,6 +779,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Editor: alternate endings edited in place, without leaving the page.
   initEndingCards();
+  initEndingsBoard();
 
   // Standalone image gallery.
   initGallery();
@@ -2229,6 +2230,224 @@ function initEndingCards() {
       open(true);
       requestAnimationFrame(() => card.scrollIntoView({ block: 'center', behavior: 'smooth' }));
     }
+  });
+}
+
+// ── Editor: endings built from inside the story ─────────────────────────────
+// The story's photos are what every reader sees; each ending column is a child
+// book. Cutting, moving, joining and splitting happen at once on the server,
+// then the page reloads. Fields not yet saved (title, names, visibility…) are
+// kept across that reload so nothing typed is lost.
+function initEndingsBoard() {
+  const board = document.querySelector('[data-endings-board]');
+  const form = document.getElementById('editorForm');
+  if (!board || !form) return;
+  const parentId = board.dataset.parent;
+  const DRAFT = 'editorDraft:' + parentId;
+
+  // Restore what was typed before a structural change reloaded the page.
+  try {
+    const raw = sessionStorage.getItem(DRAFT);
+    if (raw) {
+      sessionStorage.removeItem(DRAFT);
+      const d = JSON.parse(raw);
+      Object.keys(d.fields || {}).forEach((name) => {
+        const els = form.querySelectorAll(`[name="${CSS.escape(name)}"]`);
+        els.forEach((el) => {
+          if (el.type === 'radio') {
+            if (el.value === d.fields[name] && !el.checked) { const lab = el.closest('label'); if (lab) lab.click(); else el.checked = true; }
+          } else if (el.type === 'checkbox') el.checked = (d.checked || []).includes(name + '=' + el.value);
+          else if (el.type !== 'hidden' && el.type !== 'file') { el.value = d.fields[name]; el.dispatchEvent(new Event('input', { bubbles: true })); }
+        });
+      });
+      if (d.scroll) requestAnimationFrame(() => { const c = document.querySelector('.content'); if (c) c.scrollTop = d.scroll; else window.scrollTo(0, d.scroll); });
+      if (d.toast) setTimeout(() => showToast(d.toast), 200);
+      if (d.flash) requestAnimationFrame(() => { const el = document.getElementById('ending' + d.flash); if (el) { el.classList.add('ed-flash'); el.scrollIntoView({ block: 'nearest', inline: 'center' }); } });
+    }
+  } catch (_) { /* nothing saved */ }
+
+  function reloadKeeping(toast, flash) {
+    const fields = {}; const checked = [];
+    form.querySelectorAll('input[name], textarea[name], select[name]').forEach((el) => {
+      if (el.type === 'radio') { if (el.checked) fields[el.name] = el.value; }
+      else if (el.type === 'checkbox') { if (el.checked) checked.push(el.name + '=' + el.value); fields[el.name] = ''; }
+      else if (el.type !== 'hidden' && el.type !== 'file') fields[el.name] = el.value;
+    });
+    const c = document.querySelector('.content');
+    try { sessionStorage.setItem(DRAFT, JSON.stringify({ fields, checked, toast, flash, scroll: c ? c.scrollTop : window.scrollY })); } catch (_) { /* ok */ }
+    window.location.reload();
+  }
+
+  async function post(url, body) {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong — please try again.');
+    return data;
+  }
+  const endingCount = () => board.querySelectorAll('.ed-lane:not(.ed-new)').length;
+
+  // Move media ids to 'story', an ending id, or 'new' (asks for a name).
+  function move(ids, to, opts) {
+    opts = opts || {};
+    const go = async (label) => {
+      try {
+        const d = await post(`/stories/${parentId}/endings/move`, { media_ids: ids, to, label });
+        const n = ids.length;
+        const what = `${n} ${n === 1 ? 'item' : 'items'}`;
+        reloadKeeping(to === 'new' ? (n ? `New ending “${d.label}” made from ${what}` : `Empty ending “${d.label}” added`) : (to === 'story' ? `Moved ${what} back to the story` : `Moved ${what}`), d.to);
+      } catch (e) { showToast(e.message, 'error', 3600); }
+    };
+    if (to !== 'new') return go();
+    openDialog({
+      title: opts.title || 'New ending',
+      body: opts.body || '',
+      label: 'Name this ending',
+      value: 'Ending ' + (endingCount() + 1),
+      confirmLabel: opts.confirm || 'Make ending',
+      onConfirm: (label) => go(label),
+      onCancel: opts.onCancel,
+    });
+  }
+
+  // Select-bar buttons: Make into an ending / Move to … / Move back to story.
+  document.querySelectorAll('[data-media-section] [data-move-to]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const section = btn.closest('[data-media-section]');
+      const ids = [...section.querySelectorAll('.media-tile.selected')].map((t) => t.dataset.mediaId).filter(Boolean);
+      if (!ids.length) { showToast('Tick some photos first', 'error'); return; }
+      const n = ids.length;
+      move(ids, btn.dataset.moveTo, { body: `${n} ${n === 1 ? 'item moves' : 'items move'} into a new ending.` });
+    });
+  });
+
+  // ✂ Cut here on every story photo after the first (tiles added by an upload too).
+  const storySection = document.querySelector('[data-media-section][data-ending-target="story"]');
+  const storyGrid = storySection && storySection.querySelector('.media-grid');
+  function storyTiles() { return storyGrid ? [...storyGrid.querySelectorAll('.media-tile[data-media-id]')].filter((t) => !t.classList.contains('uploading')) : []; }
+  function decorate() {
+    storyTiles().forEach((tile, i) => {
+      const thumb = tile.querySelector('.media-thumb');
+      let cut = tile.querySelector('.ed-cut');
+      if (i === 0) { if (cut) cut.remove(); return; }
+      if (!cut && thumb) {
+        cut = document.createElement('button');
+        cut.type = 'button';
+        cut.className = 'ed-cut';
+        cut.textContent = '✂ Cut here';
+        cut.title = 'This photo and everything after it become a new ending';
+        thumb.appendChild(cut);
+      }
+    });
+    document.querySelectorAll('[data-media-section][data-ending-target] .media-tile[data-media-id]').forEach((t) => { t.draggable = true; });
+  }
+  decorate();
+  if (storyGrid) new MutationObserver(decorate).observe(storyGrid, { childList: true });
+  if (storyGrid) storyGrid.addEventListener('click', (e) => {
+    const cut = e.target.closest('.ed-cut');
+    if (!cut) return;
+    e.preventDefault(); e.stopPropagation();
+    const tiles = storyTiles();
+    const at = tiles.indexOf(cut.closest('.media-tile'));
+    if (at < 1) return;
+    const after = tiles.slice(at);
+    after.forEach((t, k) => { t.classList.add('ed-cut-preview'); if (!k) t.classList.add('ed-cut-first'); });
+    const clear = () => after.forEach((t) => t.classList.remove('ed-cut-preview', 'ed-cut-first'));
+    move(after.map((t) => t.dataset.mediaId), 'new', {
+      title: 'Cut here?',
+      body: `Photos ${at + 1}–${tiles.length} (${after.length}) leave the story and become a new ending. Everything before stays the same for every reader.`,
+      confirm: '✂ Cut into an ending',
+      onCancel: clear,
+    });
+  }, true);
+
+  // New-ending column.
+  const q = (sel) => board.querySelector(sel);
+  if (q('[data-new-ending]')) q('[data-new-ending]').addEventListener('click', () => move([], 'new', { body: 'Add media or drop a folder into it after.' }));
+  if (q('[data-cut-hint]')) q('[data-cut-hint]').addEventListener('click', () => {
+    if (!storySection) return;
+    storySection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const tiles = storyTiles();
+    if (tiles.length < 2) { showToast('Add at least two photos to the story first', 'error'); return; }
+    showToast('Hover the first photo of the ending and click ✂ Cut here');
+    tiles.slice(1).forEach((t) => t.classList.add('ed-hint'));
+    const last = tiles[tiles.length - 1].querySelector('.ed-cut');
+    if (last) { last.style.opacity = '1'; last.style.transform = 'none'; setTimeout(() => { last.style.opacity = ''; last.style.transform = ''; }, 4000); }
+  });
+  if (q('[data-tick-hint]')) q('[data-tick-hint]').addEventListener('click', () => {
+    if (!storySection) return;
+    storySection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const sel = storySection.querySelector('[data-select-media]');
+    if (sel && !storySection.querySelector('.media-grid.select-mode')) sel.click();
+    showToast('Tick photos, then press ✂ Make into an ending');
+  });
+  if (q('[data-show-merge]')) q('[data-show-merge]').addEventListener('click', () => {
+    const panel = document.getElementById('mergePanel');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  // ⋯ menu: join back / split out.
+  board.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => {
+    const lane = b.closest('.ed-lane');
+    const name = (lane.querySelector('.ed-lane-name').value || lane.querySelector('.ed-lane-name').placeholder).trim();
+    openDialog({
+      title: `Join “${name}” back into the story?`,
+      body: 'Its photos go back onto the end of the story and the ending tab is removed.',
+      confirmLabel: 'Join back',
+      onConfirm: async () => { try { await post(`/stories/${parentId}/endings/${b.dataset.join}/join`); reloadKeeping(`“${name}” joined back into the story`); } catch (e) { showToast(e.message, 'error', 3600); } },
+    });
+  }));
+  board.querySelectorAll('[data-split]').forEach((b) => b.addEventListener('click', () => {
+    const lane = b.closest('.ed-lane');
+    const name = (lane.querySelector('.ed-lane-name').value || lane.querySelector('.ed-lane-name').placeholder).trim();
+    openDialog({
+      title: `Split “${name}” out?`,
+      body: 'It becomes a story of its own in your library, with its photos.',
+      confirmLabel: 'Split out',
+      onConfirm: async () => { try { await post(`/stories/${parentId}/endings/${b.dataset.split}/split`); reloadKeeping(`“${name}” is its own story again`); } catch (e) { showToast(e.message, 'error', 3600); } },
+    });
+  }));
+  document.addEventListener('click', (e) => { board.querySelectorAll('.ed-more[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+
+  // Drag photos (and any ticked with them) between the story and ending columns.
+  const TYPE = 'application/x-memoire-media';
+  let dragFrom = null;
+  document.addEventListener('dragstart', (e) => {
+    const tile = e.target.closest && e.target.closest('[data-ending-target] .media-tile[data-media-id]');
+    if (!tile) return;
+    const section = tile.closest('[data-ending-target]');
+    const picked = tile.classList.contains('selected') ? [...section.querySelectorAll('.media-tile.selected')] : [tile];
+    dragFrom = section.dataset.endingTarget;
+    e.dataTransfer.setData(TYPE, JSON.stringify(picked.map((t) => t.dataset.mediaId)));
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  document.addEventListener('dragend', () => { dragFrom = null; document.querySelectorAll('.ed-drop').forEach((el) => el.classList.remove('ed-drop')); });
+  const dropTarget = (e) => {
+    const zone = e.target.closest && e.target.closest('.ed-story, .ed-lane:not(.ed-new)');
+    if (!zone || !dragFrom) return null;
+    const section = zone.querySelector('[data-ending-target]');
+    if (!section || section.dataset.endingTarget === dragFrom) return null;
+    return { zone, to: section.dataset.endingTarget };
+  };
+  document.addEventListener('dragover', (e) => {
+    if (!Array.from(e.dataTransfer.types || []).includes(TYPE)) return;
+    const t = dropTarget(e);
+    document.querySelectorAll('.ed-drop').forEach((el) => { if (!t || el !== t.zone) el.classList.remove('ed-drop'); });
+    if (!t) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    t.zone.classList.add('ed-drop');
+  });
+  document.addEventListener('drop', (e) => {
+    if (!Array.from(e.dataTransfer.types || []).includes(TYPE)) return;
+    const t = dropTarget(e);
+    if (!t) return;
+    e.preventDefault();
+    let ids = [];
+    try { ids = JSON.parse(e.dataTransfer.getData(TYPE)); } catch (_) { /* none */ }
+    t.zone.classList.remove('ed-drop');
+    if (ids.length) move(ids, t.to);
   });
 }
 

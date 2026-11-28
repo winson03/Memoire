@@ -7,26 +7,16 @@
     <div class="content">
       <form class="page" method="post" action="/stories/<%= book.id %>" id="editorForm"
             data-existing-titles="<%= JSON.stringify(otherTitles || []) %>">
-        <div class="editor-top">
-          <a href="/reader/<%= book.id %>" data-back class="btn-ghost">← Discard &amp; close</a>
-          <div style="display:flex;gap:12px;align-items:center;">
-            <% if (book.is_saved) { %>
-              <button type="button" class="btn-danger-soft" style="width:auto;padding:11px 18px;"
-                      data-confirm
-                      data-title="Delete this story?"
-                      data-body="“<%= book.title %>” and all its media will be permanently removed. This can’t be undone."
-                      data-action="/stories/<%= book.id %>/delete">Delete this story</button>
-            <% } %>
-            <% var saveLabels = { published: 'Publish story', private: 'Save privately' }; %>
-            <button type="submit" class="btn btn-accent" id="saveBtn"><%= saveLabels[book.status] || 'Save story' %></button>
-          </div>
-        </div>
-
-
-        <div class="editor-grid">
-          <!-- LEFT RAIL -->
-          <div class="editor-rail">
-            <div>
+        <%
+          /* Layout: the story's details in one strip, then the story's own
+             photos (what every reader sees), then a line that splits into one
+             column per ending. Moving photos between the story and its endings
+             happens at once, like uploads; the fields above save with Save. */
+          var endingLabel = function (e, i) { return (e.ending_label || '').trim() || ('Ending ' + (i + 1)); };
+          var boardMode = !isNovel && !parentBook;
+        %>
+        <section class="glass ed-strip">
+          <div class="ed-cover">
               <div class="label-up">Cover</div>
               <div class="cover-spine <%= coverIsImage(book) ? 'has-image' : '' %>" id="coverPreview" data-cover-url="<%= (book.cover_mode === 'upload' && book.cover_media_id) ? ('/media/' + book.cover_media_id) : '' %>" style="background: <%= coverBackground(book) %>;">
                 <span class="cover-series" id="coverSeries"><%= book.series || '' %></span>
@@ -65,9 +55,25 @@
               <div class="cover-panel" data-cover-panel="first" <%= cm === 'first' ? '' : 'hidden' %>>
                 <div class="cover-hint">Uses your first uploaded photo as the cover.</div>
               </div>
-            </div>
+            
+          </div>
 
-            <div>
+          <div class="ed-fields">
+            <label class="field-label" for="titleInput">Title</label>
+            <input id="titleInput" class="input serif" name="title" value="<%= book.title %>" required>
+            <label class="field-label" for="blurbInput">Description</label>
+            <textarea id="blurbInput" class="input" name="blurb" rows="3"><%= book.blurb || '' %></textarea>
+            <label class="field-label" for="folderSelect">Folder</label>
+            <select id="folderSelect" name="folder_id" class="pseudo-select" style="width:100%;cursor:pointer;">
+              <option value="">No folder</option>
+              <% folders.forEach(function(f){ %>
+                <option value="<%= f.id %>" <%= book.folder_id === f.id ? 'selected' : '' %>><%= f.name %></option>
+              <% }) %>
+            </select>
+            <input type="hidden" name="series" id="seriesInput" value="<%= book.series || '' %>">
+          </div>
+
+          <div class="ed-side">
               <div class="label-up">Visibility</div>
               <div class="visibility-list">
                 <% statusDefs.forEach(function(s){ %>
@@ -78,36 +84,27 @@
                   </label>
                 <% }) %>
               </div>
+            
+            <% var saveLabels = { published: 'Publish story', private: 'Save privately' }; %>
+            <button type="submit" class="btn btn-accent ed-save" id="saveBtn"><%= saveLabels[book.status] || 'Save story' %></button>
+            <div class="ed-side-row">
+              <a href="/reader/<%= book.id %>" data-back class="btn-ghost">← Discard &amp; close</a>
+              <% if (book.is_saved) { %>
+                <button type="button" class="btn-danger-soft ed-delete"
+                        data-confirm
+                        data-title="Delete this story?"
+                        data-body="“<%= book.title %>” and all its media will be permanently removed. This can’t be undone."
+                        data-action="/stories/<%= book.id %>/delete">Delete</button>
+              <% } %>
             </div>
-
             <% if (currentUser && currentUser.role === 'admin') { %>
-              <div class="telegram-note">
-                <span class="live"></span>
-                Media uploads are stored securely in your private library.
-              </div>
+              <div class="telegram-note"><span class="live"></span>Media uploads are stored securely in your private library.</div>
             <% } %>
-
           </div>
+        </section>
 
-          <!-- RIGHT COLUMN -->
+        <% if (!boardMode) { %>
           <div class="editor-main">
-            <div class="glass panel">
-              <label class="field-label" for="titleInput">Title</label>
-              <input id="titleInput" class="input serif" name="title" value="<%= book.title %>" style="margin-bottom:18px;" required>
-              <label class="field-label" for="blurbInput">Description</label>
-              <textarea id="blurbInput" class="input" name="blurb" rows="3"><%= book.blurb || '' %></textarea>
-              <div style="margin-top:18px;">
-                <label class="field-label" for="folderSelect" style="font-size:12px;">Folder</label>
-                <select id="folderSelect" name="folder_id" class="pseudo-select" style="width:100%;cursor:pointer;">
-                  <option value="">No folder</option>
-                  <% folders.forEach(function(f){ %>
-                    <option value="<%= f.id %>" <%= book.folder_id === f.id ? 'selected' : '' %>><%= f.name %></option>
-                  <% }) %>
-                </select>
-              </div>
-              <input type="hidden" name="series" id="seriesInput" value="<%= book.series || '' %>">
-            </div>
-
             <!-- One story, several conclusions. This story either stands alone,
                  owns a set of endings, or is one ending of another story. -->
             <div class="glass panel">
@@ -225,7 +222,97 @@
             </div>
             <% } %>
           </div>
-        </div>
+        <% } else { %>
+          <%
+            var storyMoves = [{ to: 'new', label: '✂ Make into an ending', accent: true }].concat(
+              myEndings.map(function (e, i) { return { to: e.id, label: 'Move to “' + endingLabel(e, i) + '”' }; }));
+          %>
+          <section class="glass panel ed-story">
+            <div class="ed-story-tag"><span class="ed-letter ed-letter-story" aria-hidden="true">≡</span><span>The story</span><span class="ed-pill">Everyone reads this</span></div>
+            <%- include('partials/media-editor', {
+              mediaBook: book, media: photos, heading: 'Photos & films', primary: true, gridId: 'mediaGrid',
+              moveTargets: storyMoves, endingTarget: 'story',
+              hint: 'Drag a folder of images here to upload them all, sorted by file name. Pick a number on each tile to set its order. Hover a photo and click <b>✂ Cut here</b> to turn it and everything after it into a new ending, or use <b>Select</b> to tick photos and make them an ending.',
+            }) %>
+          </section>
+
+          <% var cols = myEndings.length + 1; %>
+          <section class="ed-endings" data-endings-board data-parent="<%= book.id %>">
+            <div class="ed-endings-head">
+              <h3>Endings</h3>
+              <span class="ed-pill"><%= myEndings.length %> <%= myEndings.length === 1 ? 'ending' : 'endings' %></span>
+              <span class="ed-endings-hint">Readers finish the story, then pick one of these tabs. Drag photos between columns to move them.</span>
+            </div>
+            <div class="ed-scroll">
+              <div class="ed-inner" style="--cols: <%= cols %>;">
+                <div class="ed-fork" aria-hidden="true">
+                  <span class="ed-fork-stem"></span>
+                  <% if (cols > 1) { %><span class="ed-fork-bar" style="left: <%= 50 / cols %>%; right: <%= 50 / cols %>%;"></span><% } %>
+                  <% for (var c = 0; c < cols; c++) { %><span class="ed-fork-drop<%= c === cols - 1 ? ' last' : '' %>" style="left: calc(<%= (c + 0.5) * 100 / cols %>% - 1px);"></span><% } %>
+                </div>
+                <div class="ed-board">
+                  <% myEndings.forEach(function(e, i){ %>
+                    <%
+                      var lanMoves = [{ to: 'story', label: 'Move back to story' }, { to: 'new', label: 'Make new ending', accent: true }].concat(
+                        myEndings.filter(function (o) { return o.id !== e.id; }).map(function (o) { return { to: o.id, label: 'Move to “' + endingLabel(o, myEndings.indexOf(o)) + '”' }; }));
+                    %>
+                    <div class="glass panel ed-lane" id="ending<%= e.id %>" style="--c: var(--ed-c<%= i % 5 %>);">
+                      <input type="hidden" name="ending_ids" value="<%= e.id %>">
+                      <div class="ed-lane-head">
+                        <span class="ed-letter"><%= String.fromCharCode(65 + (i % 26)) %></span>
+                        <input class="ed-lane-name" name="ending_label_<%= e.id %>" value="<%= e.ending_label || '' %>"
+                               placeholder="Ending <%= i + 1 %>" maxlength="60" aria-label="Name of this ending">
+                        <details class="ed-more">
+                          <summary aria-label="Ending options">⋯</summary>
+                          <div class="ed-menu">
+                            <a href="/editor?id=<%= e.id %>">Open on its own page</a>
+                            <button type="button" data-join="<%= e.id %>">Join back into the story</button>
+                            <button type="button" data-split="<%= e.id %>">Split out as its own story</button>
+                          </div>
+                        </details>
+                      </div>
+                      <div class="ed-lane-meta">Ending <%= String.fromCharCode(65 + (i % 26)) %> · <%= e.photos.length %> <%= e.photos.length === 1 ? 'item' : 'items' %></div>
+                      <%- include('partials/media-editor', {
+                        mediaBook: e, media: e.photos, heading: 'Photos & films', lazy: true,
+                        moveTargets: lanMoves, endingTarget: e.id,
+                        hint: '',
+                      }) %>
+                    </div>
+                  <% }) %>
+
+                  <div class="ed-lane ed-new">
+                    <h4>New ending</h4>
+                    <button type="button" class="ed-way" data-cut-hint><b>✂ Cut the story</b><span>Hover a story photo and click ✂ Cut here: it and everything after become an ending.</span></button>
+                    <button type="button" class="ed-way" data-tick-hint><b>From ticked photos</b><span>Press Select on the story, tick photos, then Make into an ending.</span></button>
+                    <button type="button" class="ed-way" data-new-ending><b>Start an empty ending</b><span>Name it, then add media or drop a folder in.</span></button>
+                    <% if (mergeChoices.length) { %>
+                      <button type="button" class="ed-way" data-show-merge><b>Merge a story</b><span>From <%= book.folder_id ? ('“' + ((folders.filter(function(f){ return f.id === book.folder_id; })[0] || {}).name || '') + '”') : 'stories with no folder' %>. Saves with the story.</span></button>
+                    <% } %>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <% if (mergeChoices.length) { %>
+              <div class="glass panel ed-merge" id="mergePanel" hidden>
+                <div class="media-head"><div class="t">Merge stories in as endings</div></div>
+                <div class="media-hint">Tick any to merge in when you save. Each keeps its own photos and leaves your library.</div>
+                <div class="ending-picks">
+                  <% mergeChoices.forEach(function(c){ %>
+                    <label class="ending-pick">
+                      <input type="checkbox" name="merge_ids" value="<%= c.id %>">
+                      <span class="ending-pick-thumb" style="background: <%= coverBackground(c) %>;"></span>
+                      <span class="ending-pick-body">
+                        <span class="ending-pick-title"><%= c.title %></span>
+                        <span class="ending-pick-meta"><%= metaRight(c) %></span>
+                      </span>
+                    </label>
+                  <% }) %>
+                </div>
+              </div>
+            <% } %>
+          </section>
+        <% } %>
       </form>
     </div>
   </main>

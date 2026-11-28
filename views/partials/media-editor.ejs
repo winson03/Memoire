@@ -1,14 +1,18 @@
 <% /* One book's photos & films: upload, reorder, select & remove. Rendered for
       the story being edited and, inline below it, for each of its alternate
       endings — so a whole story's media is managed from one page.
-      Locals: mediaBook, media, heading, hint, primary, gridId, lazy. */ %>
+      Locals: mediaBook, media, heading, hint, primary, gridId, lazy,
+      moveTargets ([{ to, label, accent }] shown in the select bar to move ticked
+      photos between the story and its endings), endingTarget ('story' | id). */ %>
 <%
   var _hint = typeof hint === 'undefined' ? '' : hint;
   var _primary = typeof primary === 'undefined' ? false : primary;
   var _gridId = typeof gridId === 'undefined' ? '' : gridId;
   var _lazy = typeof lazy === 'undefined' ? false : lazy;
+  var _moves = typeof moveTargets === 'undefined' ? [] : moveTargets;
+  var _target = typeof endingTarget === 'undefined' ? '' : endingTarget;
 %>
-<div class="media-section" data-media-section <% if (_primary) { %>data-primary="1"<% } %>>
+<div class="media-section" data-media-section <% if (_primary) { %>data-primary="1"<% } %> <% if (_target) { %>data-ending-target="<%= _target %>"<% } %>>
   <div class="media-head">
     <div class="t"><%= heading %> <span class="upload-progress" data-upload-progress hidden></span></div>
     <div class="media-head-actions">
@@ -25,6 +29,9 @@
   <div class="media-select-bar" data-select-bar hidden>
     <span class="media-select-count" data-select-count>0 selected</span>
     <div class="media-select-actions">
+      <% _moves.forEach(function(t){ %>
+        <button type="button" class="btn <%= t.accent ? 'btn-accent' : 'btn-soft' %> media-btn" data-move-to="<%= t.to %>"><%= t.label %></button>
+      <% }) %>
       <button type="button" class="btn btn-soft media-btn" data-select-all>Select all</button>
       <button type="button" class="btn btn-soft media-btn" data-select-cancel>Cancel</button>
       <button type="button" class="btn btn-danger media-btn" data-select-delete>Remove</button>
