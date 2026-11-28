@@ -3,15 +3,31 @@
   var M = window.__memoire;
   var MEDIA = '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], video, img[src*="pbs.twimg.com/media/"]';
 
+  // The post's own link. X keeps changing its markup, so look at every link
+  // in the post (timestamp, views, photo links…) and take the first
+  // /<user>/status/<id> that isn't a quoted post's.
+  var STATUS_RE = /^\/(?:[^/?#]+|i(?:\/web)?)\/status(?:es)?\/(\d+)/;
   function statusLink(article) {
-    var t = article.querySelector('a[href*="/status/"] time');
-    var a = t && t.closest('a');
-    if (!a) {
-      var m = location.pathname.match(/^\/[^/]+\/status\/\d+/);
-      return m ? location.origin + m[0] : null;
+    var best = null;
+    var links = article.querySelectorAll('a[href*="/status/"], [data-href*="/status/"]');
+    for (var i = 0; i < links.length; i++) {
+      var el = links[i];
+      var raw = el.getAttribute('href') || el.getAttribute('data-href') || '';
+      var path;
+      try { path = new URL(raw, location.origin).pathname; } catch (_) { continue; }
+      var m = path.match(STATUS_RE);
+      if (!m) continue;
+      // Skip links inside a quoted post (a nested box with its own author).
+      var quoted = el.closest('[role="link"]:not(a)');
+      if (quoted && quoted !== article && article.contains(quoted) && !el.querySelector('time')) { if (!best) best = m[1]; continue; }
+      return 'https://x.com/i/status/' + m[1];
     }
-    var p = new URL(a.href).pathname.match(/^\/[^/]+\/status\/\d+/);
-    return p ? 'https://x.com' + p[0] : null;
+    if (best) return 'https://x.com/i/status/' + best;
+    // Open post page: the address bar has it.
+    var here = location.pathname.match(STATUS_RE);
+    if (here && document.querySelectorAll('article').length && document.querySelector('article') === article) return 'https://x.com/i/status/' + here[1];
+    console.warn('[Mémoire] no status link in post; links seen:', [].map.call(article.querySelectorAll('a[href]'), function (a) { return a.getAttribute('href'); }).slice(0, 20));
+    return null;
   }
 
   function domPhotos(article) {
@@ -29,7 +45,15 @@
 
   async function save(article, btn) {
     var link = statusLink(article);
-    if (!link) return M.toast('Could not find this post’s link.', false);
+    if (!link) {
+      // No link to the post: save the photos visible on screen instead.
+      var only = domPhotos(article);
+      if (!only.length) return M.toast('Couldn’t find this post’s link. Open the post itself and press Save to Mémoire.', false);
+      M.busy(btn, true, 'Saving…');
+      var r = await M.call('/urls', { source: 'X', link: location.href, items: only });
+      M.busy(btn, false, r.error ? 'Save' : 'Saved ✓');
+      return M.toast(r.error || r.message, !r.error);
+    }
     M.busy(btn, true, 'Saving…');
     var d = await M.call('/link', { link: link });
     if (d.error && !/import key|reach Mémoire|reload/i.test(d.error)) {
