@@ -100,8 +100,11 @@ router.get('/dashboard', (req, res) => {
     .sort((a, b) => (b.views || 0) - (a.views || 0))
     .slice(0, 5);
   const continueReading = q ? [] : reading.continueReading(u);
+  const subsLib = require('../lib/subscriptions');
+  const subsSoon = q ? [] : subsLib.dueSoon(u.id).sort((a, b) => a.next.localeCompare(b.next));
   res.render('dashboard', {
     continueReading,
+    subsSoon, subMoney: subsLib.money, subWhen: subsLib.when,
     greeting: greeting(),
     firstName: firstName(u.name),
     libCount: mine.length,
@@ -120,6 +123,7 @@ const SEARCH_PAGES = [
   { title: 'Your library', url: '/library', words: 'library folders gallery photos videos stories' },
   { title: 'Favourites', url: '/favourites', words: 'favourites favorites liked hearts' },
   { title: 'Discover', url: '/discover', words: 'discover explore published browse' },
+  { title: 'Subscriptions', url: '/subscriptions', words: 'subscriptions payments patreon fanbox fantia renew billing money' },
   { title: 'Reports', url: '/reports', words: 'reports stats analytics' },
   { title: 'Profile', url: '/profile', words: 'profile account me' },
   { title: 'Settings', url: '/settings', words: 'settings preferences storage' },

@@ -151,6 +151,7 @@ app.use('/gallery', require('./routes/gallery'));
 app.use('/trash', require('./routes/trash'));
 app.use('/inbox', require('./routes/inbox'));
 app.use('/duplicates', require('./routes/dupes'));
+app.use('/subscriptions', require('./routes/subscriptions'));
 // Collections feature disabled — router unmounted (see routes/collections.js).
 // app.use('/collections', require('./routes/collections'));
 app.use('/', require('./routes/stories'));
@@ -179,6 +180,9 @@ try { seedAdmin(); } catch (e) { console.error('[seed-admin]', e.message); }
 const PORT = process.env.PORT || 8000;
 // Duplicate finder: fingerprint photos in the background, a batch at a time.
 require('./lib/dupes').startBackground();
+
+// Subscription payment reminders (bell + email), checked hourly.
+require('./lib/subscriptions').startReminders();
 
 // Recently deleted: anything older than 30 days is removed for good.
 {

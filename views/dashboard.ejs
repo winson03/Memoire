@@ -21,6 +21,19 @@
           </div>
         </div>
 
+        <% if (subsSoon.length) { %>
+          <a href="/subscriptions" class="sb-due">
+            <span class="sb-due-ic" aria-hidden="true">↻</span>
+            <span class="sb-due-list">
+              <% subsSoon.slice(0, 3).forEach(function(s){ %>
+                <span><b><%= s.author || s.platform %></b><% if (s.author && s.platform) { %> · <%= s.platform %><% } %> renews <%= subWhen(s.nextIn) %> — <b><%= subMoney(s.amount, s.currency) %></b></span>
+              <% }) %>
+              <% if (subsSoon.length > 3) { %><span class="sb-due-more">and <%= subsSoon.length - 3 %> more</span><% } %>
+            </span>
+            <span class="sb-due-go">Subscriptions →</span>
+          </a>
+        <% } %>
+
         <% if (continueReading.length) { %>
           <div class="row-between">
             <h2 class="h2">Continue reading</h2>

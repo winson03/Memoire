@@ -27,6 +27,7 @@
       { key: 'bookmarks',  label: 'Bookmarks',    href: '/bookmarks' },
     ] },
     { label: 'Tools', fold: true, items: [
+      { key: 'subscriptions', label: 'Subscriptions', href: '/subscriptions', badge: (typeof navCounts !== 'undefined' && navCounts.subsDue) || 0 },
       { key: 'import',     label: 'Save from web', href: '/import' },
       { key: 'duplicates', label: 'Duplicates',   href: '/duplicates' },
       { key: 'trash',      label: 'Recently deleted', href: '/trash' },
@@ -66,7 +67,8 @@
       <% } %>
       <% if (g.fold) { %>
         <details class="nav-group" data-nav-group="<%= g.label %>" <%= hasActive ? 'open data-active' : '' %>>
-          <summary class="nav-group-label nav-group-toggle"><%= g.label %><span class="nav-chev" aria-hidden="true">▾</span></summary>
+          <% var groupBadge = g.items.reduce(function(t, n){ return t + (n.badge || 0); }, 0); %>
+          <summary class="nav-group-label nav-group-toggle"><%= g.label %><% if (groupBadge) { %><span class="nav-badge nav-group-badge" title="<%= groupBadge %> due soon"><%= groupBadge %></span><% } %><span class="nav-chev" aria-hidden="true">▾</span></summary>
           <% rows() %>
         </details>
       <% } else { %>

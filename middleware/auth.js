@@ -22,7 +22,10 @@ function locals(req, res, next) {
   res.locals.favIds = req.user ? Favourites.idsForUser(req.user.id) : [];
   res.locals.query = req.query.q || '';
   res.locals.path = req.path;
-  res.locals.navCounts = { inbox: req.user ? Gallery.inboxCount(req.user.id) : 0 };
+  res.locals.navCounts = {
+    inbox: req.user ? Gallery.inboxCount(req.user.id) : 0,
+    subsDue: req.user ? require('../lib/subscriptions').dueSoon(req.user.id).length : 0,
+  };
   // Fast preview trades bandwidth and memory for instant previews. Admins turn
   // it on for themselves from /settings — never applies to storytellers, whose
   // phones are the reason the media windowing exists in the first place.

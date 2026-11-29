@@ -36,11 +36,13 @@
               <%
                 var isLike = n.type === 'like';
                 var isUpload = n.type === 'upload';
+                var isSub = n.type === 'subscription';
                 var href = '#';
+                if (isSub) href = '/subscriptions';
                 if (isLike && n.book_id) href = '/reader/' + n.book_id;
                 else if (isUpload) href = n.book_id ? ('/editor?id=' + n.book_id) : '/library';
-                var icon = isLike ? '♥' : (isUpload ? '🖼️' : '🎂');
-                var icClass = isLike ? 'like' : (isUpload ? 'upload' : 'cake');
+                var icon = isLike ? '♥' : (isUpload ? '🖼️' : (isSub ? '↻' : '🎂'));
+                var icClass = isLike ? 'like' : (isUpload ? 'upload' : (isSub ? 'sub' : 'cake'));
                 var text = n.message;
                 if (isLike) { text = (n.actor_name || 'Someone') + ' liked “' + (n.book_title || 'your story') + '”'; }
               %>
