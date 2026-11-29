@@ -79,6 +79,7 @@ router.use(ensureAuth);
 
 // ── Dashboard ────────────────────────────────────────────────────────────────
 router.get('/dashboard', (req, res) => {
+  Books.sweepEmptyDrafts(req.user.id);
   const u = req.user;
   const q = req.query.q || '';
   const mine = Books.listByUser(u.id);
@@ -189,7 +190,7 @@ router.get('/search.json', (req, res) => {
 const LIBRARY_SORTS = ['latest', 'oldest', 'favourites', 'az', 'za'];
 const LIBRARY_TYPES = ['all', 'stories', 'photos', 'videos'];
 
-router.get('/library', (req, res, next) => libraryPage(req, res).catch(next));
+router.get('/library', (req, res, next) => { Books.sweepEmptyDrafts(req.user.id); libraryPage(req, res).catch(next); });
 async function libraryPage(req, res) {
   const u = req.user;
   const q = req.query.q || '';

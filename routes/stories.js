@@ -163,6 +163,7 @@ router.get('/editor', (req, res) => {
     if (!book) return res.redirect('/dashboard');
     if (!ownerOnly(book, req)) return res.redirect('/reader/' + book.id);
   } else {
+    Books.sweepEmptyDrafts(u.id);
     // "New story" / "New novel" — create a blank private story, then edit it.
     const type = req.query.type === 'novel' ? 'novel' : 'story';
     const folderId = req.query.folder ? parseInt(req.query.folder, 10) : null;
@@ -369,6 +370,13 @@ router.post('/stories/:id/endings/:endingId/split', (req, res) => {
   if (!ending) return res.status(404).json({ error: 'Ending not found.' });
   Books.setParent(ending.id, null, null);
   res.json({ ok: true, id: ending.id });
+});
+
+// Leaving the editor of a never-saved story that has nothing in it removes it
+// (sent by the page as it closes). A story with anything in it is kept.
+router.post('/stories/:id/discard-empty', (req, res) => {
+  const removed = Books.removeIfEmptyDraft(parseInt(req.params.id, 10), req.user.id);
+  res.json({ ok: true, removed });
 });
 
 // ── Create / Update story ─────────────────────────────────────────────────────

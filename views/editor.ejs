@@ -5,7 +5,7 @@
   <main class="main">
     <%- include('partials/topbar', { pageTitle: isNovel ? 'Novel editor' : 'Story editor', searchAction: '/dashboard' }) %>
     <div class="content">
-      <form class="page" method="post" action="/stories/<%= book.id %>" id="editorForm"
+      <form class="page" method="post" action="/stories/<%= book.id %>" id="editorForm" data-book="<%= book.id %>" data-draft="<%= book.is_saved ? '' : '1' %>"
             data-existing-titles="<%= JSON.stringify(otherTitles || []) %>">
         <%
           /* Layout: the story's details in one strip, then the story's own

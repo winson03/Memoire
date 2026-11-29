@@ -780,6 +780,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Editor: alternate endings edited in place, without leaving the page.
   initEndingCards();
   initEndingsBoard();
+  initEmptyDraftCleanup();
 
   // Standalone image gallery.
   initGallery();
@@ -2233,6 +2234,21 @@ function initEndingCards() {
   });
 }
 
+// ── Editor: don't leave empty "Untitled story" drafts behind ──────────────────
+// "New story" creates the story at once. If it's left without ever being saved
+// and with nothing in it, tell the server as the page closes; the server only
+// removes it when it's still unsaved and truly empty (no photos, endings, text).
+function initEmptyDraftCleanup() {
+  const form = document.getElementById('editorForm');
+  if (!form || form.dataset.draft !== '1' || !form.dataset.book) return;
+  let saving = false;
+  form.addEventListener('submit', () => { saving = true; });
+  window.addEventListener('pagehide', () => {
+    if (saving || window.__edKeepDraft || !navigator.sendBeacon) return;
+    navigator.sendBeacon(`/stories/${form.dataset.book}/discard-empty`);
+  });
+}
+
 // ── Editor: endings built from inside the story ─────────────────────────────
 // The story's photos are what every reader sees; each ending column is a child
 // book. Cutting, moving, joining and splitting happen at once on the server,
@@ -2275,6 +2291,7 @@ function initEndingsBoard() {
     });
     const c = document.querySelector('.content');
     try { sessionStorage.setItem(DRAFT, JSON.stringify({ fields, checked, toast, flash, scroll: c ? c.scrollTop : window.scrollY })); } catch (_) { /* ok */ }
+    window.__edKeepDraft = true;
     window.location.reload();
   }
 
