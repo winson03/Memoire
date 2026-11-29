@@ -1,269 +1,295 @@
 <%- include('partials/head', { title: 'Subscriptions' }) %>
 <%
-  var tints = ['#C2683E', '#6F8E86', '#8A6A9E', '#B08A3E', '#5E7FA6', '#A0566A', '#6E8B4E'];
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  var tints = [['#C2683E','#E0A054'], ['#2F5D5A','#6F9E8F'], ['#7A5A8C','#C98BB0'], ['#8A6A3E','#D2A86A'], ['#5E7FA6','#9DB7D5'], ['#A0566A','#D99AA6'], ['#6E8B4E','#B5C98E']];
   function tint(name) { var h = 0; String(name || '?').split('').forEach(function(c){ h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return tints[h % tints.length]; }
-  function initial(s) { var t = (s.platform || s.author || '?').replace(/^@/, ''); return t.charAt(0).toUpperCase(); }
+  function initial(s) { return ((s.author || s.platform || '?').replace(/^@/, '').charAt(0) || '?').toUpperCase(); }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   // The creator's picture when we have one, else a coloured initial.
   function mark(s, cls) {
-    if (s.avatar) return '<span class="sb-mark has-img ' + cls + '"><img src="/subscriptions/' + s.id + '/avatar?v=' + esc(s.avatar) + '" alt="" loading="lazy" onerror="this.parentNode.classList.remove(\'has-img\');this.remove()"><i>' + esc(initial(s)) + '</i></span>';
-    return '<span class="sb-mark ' + cls + '" style="--t: ' + tint(s.platform) + ';"><i>' + esc(initial(s)) + '</i></span>';
+    var t = tint(s.platform || s.author);
+    var img = s.avatar ? '<img src="/subscriptions/' + s.id + '/avatar?v=' + esc(s.avatar) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
+    return '<span class="st-av ' + (cls || '') + '" style="--c1:' + t[0] + ';--c2:' + t[1] + '">' + esc(initial(s)) + img + '</span>';
   }
-  function per(s) { var u = s.unit; return s.every === 1 ? '/ ' + u : '/ ' + s.every + ' ' + u + 's'; }
-  function soonClass(n) { return n == null ? '' : n <= 1 ? 'now' : n <= 7 ? 'soon' : ''; }
-  var editData = active.concat(ending, ended).map(function(s){ return { id: s.id, platform: s.platform, author: s.author, url: s.url, plan: s.plan, amount: s.amount, currency: s.currency, every: s.every, unit: s.unit, start_date: s.start_date, end_date: s.end_date, remind_days: s.remind_days, avatar: s.avatar ? '/subscriptions/' + s.id + '/avatar?v=' + s.avatar : null, state: s.state, next: s.next, paid_until: s.state === 'active' ? paidUntil(s) : s.end_date }; });
-  var first = upcoming[0];
+  function name(s) { return s.author || s.platform || 'Subscription'; }
+  function per(s) { return s.every === 1 ? '/ ' + s.unit : '/ ' + s.every + ' ' + s.unit + 's'; }
+  function soon(n) { return n == null ? '' : n <= 3 ? 'now' : n <= 7 ? 'soon' : ''; }
   var commonCur = [['USD','US dollar'],['JPY','Japanese yen'],['CNY','Chinese yuan'],['MYR','Malaysian ringgit'],['EUR','Euro'],['GBP','British pound'],['SGD','Singapore dollar'],['HKD','Hong Kong dollar'],['TWD','New Taiwan dollar'],['KRW','South Korean won'],['THB','Thai baht'],['AUD','Australian dollar'],['CAD','Canadian dollar']];
-  function curOptions(sel) {
+  function curOptions(sel, short) {
     var has = commonCur.some(function(c){ return c[0] === sel; });
-    return '<optgroup label="Common">' + commonCur.map(function(c){ return '<option value="' + c[0] + '"' + (c[0] === sel ? ' selected' : '') + '>' + c[0] + ' · ' + c[1] + '</option>'; }).join('') + '</optgroup>' +
+    return '<optgroup label="Common">' + commonCur.map(function(c){ return '<option value="' + c[0] + '"' + (c[0] === sel ? ' selected' : '') + '>' + c[0] + (short ? '' : ' · ' + c[1]) + '</option>'; }).join('') + '</optgroup>' +
       (sel && !has ? '<option value="' + sel + '" selected>' + sel + '</option>' : '');
   }
-  function sumText(sum) {
-    var parts = sum.per.map(function(p){ return money(p.amount, p.currency); }).join(' + ');
-    var conv = (sum.per.length > 1 || (sum.per[0] && sum.per[0].currency !== home)) && sum.total != null ? money(sum.total, home) : null;
-    return { parts: parts, conv: conv };
-  }
-  var total = active.length + ending.length + ended.length;
+  function homeMoney(v) { return v == null ? '—' : money(v, home); }
+  var all = active.concat(ending, ended);
+  var editData = all.map(function(s){ return { id: s.id, platform: s.platform, author: s.author, url: s.url, plan: s.plan, amount: s.amount, currency: s.currency, every: s.every, unit: s.unit, start_date: s.start_date, end_date: s.end_date, remind_days: s.remind_days, avatar: s.avatar ? '/subscriptions/' + s.id + '/avatar?v=' + s.avatar : null, state: s.state, next: s.next, paid_until: s.state === 'active' ? paidUntil(s) : s.end_date }; });
+  var pays = upcoming.filter(function(u){ return !u.end; });
+  var first = pays[0];
+  var counts = { active: active.length, ending: ending.length, ended: ended.length };
+  // History bars: total per month (in your currency) for each year.
+  var monthTotals = {};
+  months.forEach(function(m){ monthTotals[m.key] = m.sum.total || 0; });
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var latestKey = months.length ? months[0].key : now.slice(0, 7);
 %>
 <div class="shell">
   <%- include('partials/sidebar') %>
   <main class="main">
     <%- include('partials/topbar', { pageTitle: 'Subscriptions', searchAction: '/library' }) %>
     <div class="content">
-      <div class="page sb-page" id="sbPage" data-subs="<%= JSON.stringify(editData) %>" data-today="<%= now %>" data-home="<%= home %>">
-        <div class="sb-head">
-          <p class="sb-lede">What you pay for, when each one renews, and what it all costs a month. You get a reminder before every payment.</p>
-          <button type="button" class="btn btn-accent" data-sb-add>+ Add subscription</button>
-        </div>
+      <div class="page st-page" id="sbPage" data-subs="<%= JSON.stringify(editData) %>" data-today="<%= now %>" data-home="<%= home %>" data-rates="<%= rates ? JSON.stringify(rates) : '' %>">
 
-        <% if (!total) { %>
-          <div class="empty">
+        <%# ── Add: paste a link, then fill in one sentence ── %>
+        <form class="st-form" id="stForm" method="post" action="/subscriptions" enctype="multipart/form-data" autocomplete="off">
+          <label class="st-paste" for="stUrl">
+            <span class="st-paste-ic" aria-hidden="true">＋</span>
+            <input id="stUrl" name="url" type="text" inputmode="url" placeholder="Paste a creator link to add a subscription…" spellcheck="false">
+            <span class="st-detect" id="stDetect" aria-live="polite"></span>
+            <button type="button" class="btn btn-accent st-paste-go" id="stOpen">Add</button>
+          </label>
+
+          <section class="st-comp" id="stComp" hidden aria-label="Subscription details">
+            <div class="st-found">
+              <div class="st-pic" id="stPic"><i id="stPicInit">?</i><img id="stPicImg" alt="" hidden></div>
+              <div class="st-who">
+                <span class="st-mode" id="stMode">New subscription</span>
+                <input class="st-name" id="stAuthor" name="author" placeholder="Creator’s name" aria-label="Creator’s name">
+                <div class="st-meta">
+                  <input class="st-plat" id="stPlatform" name="platform" list="sbPlatforms" placeholder="Platform" aria-label="Platform">
+                  <span aria-hidden="true">·</span>
+                  <label class="sb-link st-upload">Upload picture<input type="file" name="avatar_file" id="stPicFile" accept="image/*" hidden></label>
+                  <button type="button" class="sb-link" id="stPicRm" hidden>Remove picture</button>
+                </div>
+              </div>
+            </div>
+
+            <p class="st-sent">
+              I pay
+              <span class="st-slot"><input id="stAmount" name="amount" inputmode="decimal" placeholder="0.00" required pattern="[0-9]+([.,][0-9]+)*" title="A number, like 5 or 4.99" aria-label="Amount per payment" size="6"></span>
+              <span class="st-slot st-sel"><select id="stCurrency" name="currency" required data-cur data-short aria-label="Currency"><%- curOptions('USD', true) %></select></span>
+              <span class="st-slot st-sel"><select id="stPeriod" aria-label="How often">
+                <option value="1|week">every week</option>
+                <option value="1|month" selected>every month</option>
+                <option value="3|month">every 3 months</option>
+                <option value="6|month">every 6 months</option>
+                <option value="1|year">every year</option>
+                <option value="custom">every…</option>
+              </select></span>
+              <span class="st-slot st-custom" id="stCustom" hidden>every <input id="stEvery" name="every" type="number" min="1" max="365" value="1" aria-label="Every how many" size="3">
+                <select id="stUnit" name="unit" aria-label="Unit"><option value="day">days</option><option value="week">weeks</option><option value="month" selected>months</option><option value="year">years</option></select></span>
+              for
+              <span class="st-slot st-wide"><input id="stPlan" name="plan" placeholder="plan name" aria-label="Plan"></span>
+              since
+              <span class="st-slot st-date"><input id="stStart" name="start_date" type="date" required aria-label="Start date"></span>.
+            </p>
+
+            <div class="st-quick" role="group" aria-label="Quick period">
+              <span class="st-k">Quick</span>
+              <button type="button" class="chip-btn" data-period="1|month">Monthly</button>
+              <button type="button" class="chip-btn" data-period="3|month">Every 3 months</button>
+              <button type="button" class="chip-btn" data-period="5|month">Every 5 months</button>
+              <button type="button" class="chip-btn" data-period="1|year">Yearly</button>
+            </div>
+
+            <div class="st-auto" id="stAuto">
+              <span id="stEndSay">↻ Paid until</span>
+              <span class="st-slot st-date st-mini"><input id="stEnd" name="end_date" type="date" aria-label="Paid until"></span>
+              <span id="stEndTail">then renews by itself</span>
+              <button type="button" class="sb-link" id="stEndAuto" hidden>Work it out for me</button>
+              <span class="st-dot" aria-hidden="true">·</span>
+              <span id="stMonthly"></span>
+              <span class="st-dot" aria-hidden="true">·</span>
+              <span>Remind me <span class="st-slot st-mini"><input id="stRemind" name="remind_days" type="number" min="0" max="30" value="3" aria-label="Days before" size="2"></span> days before</span>
+            </div>
+
+            <input type="hidden" name="status" id="stStatus" value="active">
+            <input type="hidden" name="avatar_src" id="stPicSrc">
+            <input type="hidden" name="avatar_clear" id="stPicClear">
+
+            <div class="st-foot">
+              <span class="st-foot-l">
+                <button type="button" class="sb-link" id="stStatusBtn">Already cancelled? Add it as cancelled</button>
+                <button type="button" class="sb-link st-del" id="stDelete" hidden>Delete</button>
+              </span>
+              <span class="st-foot-r">
+                <button type="button" class="btn btn-soft" id="stClose">Cancel</button>
+                <button type="submit" class="btn btn-accent" id="stSave">Add</button>
+              </span>
+            </div>
+          </section>
+        </form>
+
+        <% if (!all.length) { %>
+          <div class="empty st-empty">
             <div class="et">No subscriptions yet</div>
-            <div class="eh">Paste a creator’s link and we’ll fill in the platform and name for you.</div>
-            <button type="button" class="btn btn-accent" data-sb-add style="margin-top:18px;">+ Add your first</button>
+            <div class="eh">Paste a creator’s link above. We fill in the name, picture and usual currency, and remind you before every payment.</div>
           </div>
         <% } else { %>
 
-          <section class="sb-sum" aria-label="Summary">
-            <div class="sb-card sb-next">
-              <span class="sb-k">Next payment</span>
-              <% if (first) { %>
-                <b class="sb-big"><%= money(first.sub.amount, first.sub.currency) %></b>
-                <span class="sb-v"><%= [first.sub.author, first.sub.platform].filter(Boolean).join(' · ') %></span>
-                <span class="sb-when <%= soonClass(first.in) %>"><%= niceDate(first.date) %> · <%= when(first.in) %></span>
-              <% } else { %>
-                <b class="sb-big sb-none">Nothing due</b>
-                <span class="sb-v">in the next 30 days</span>
-              <% } %>
-            </div>
-            <div class="sb-card">
-              <span class="sb-k">Each month</span>
-              <b class="sb-big"><%= monthly.total != null ? money(monthly.total, home) : '—' %></b>
-              <span class="sb-v sb-per"><% monthly.per.forEach(function(p){ %><span><%= money(p.amount, p.currency) %></span><% }) %><% if (!monthly.per.length) { %>Nothing renewing<% } %></span>
-              <span class="sb-fine"><%= active.length %> renewing<% if (monthly.per.length > 1 || (monthly.per[0] && monthly.per[0].currency !== home)) { %> · ≈ in <%= home %><% if (ratesDate) { %>, rates of <%= ratesDate %><% } %><% } %></span>
-            </div>
-            <div class="sb-card">
-              <span class="sb-k">Next 30 days</span>
-              <b class="sb-big"><%= next30.total != null ? money(next30.total, home) : '—' %></b>
-              <span class="sb-v sb-per"><% next30.per.forEach(function(p){ %><span><%= money(p.amount, p.currency) %></span><% }) %><% if (!next30.per.length) { %>No payments<% } %></span>
-              <form class="sb-home" action="/subscriptions/currency" method="post">
-                <label for="sbHome">Show totals in</label>
-                <select id="sbHome" name="currency" class="sb-cur-sel" data-cur><%- curOptions(home) %></select>
-              </form>
-            </div>
-          </section>
-
-          <% if (upcoming.length) { %>
-            <section class="sb-sec">
-              <h2 class="sb-h">Coming up <span>next 30 days</span></h2>
-              <ol class="sb-tl">
-                <% upcoming.forEach(function(u){ %>
-                  <li class="<%= soonClass(u.in) %>">
-                    <span class="sb-tl-d"><b><%= niceDate(u.date) %></b><small><%= when(u.in) %></small></span>
-                    <%- mark(u.sub, 'sm') %>
-                    <span class="sb-tl-n"><%= u.sub.author || u.sub.platform %><small><%= u.sub.author ? u.sub.platform : '' %><%= u.sub.plan ? (u.sub.author ? ' · ' : '') + u.sub.plan : '' %></small></span>
-                    <span class="sb-amt"><%= money(u.sub.amount, u.sub.currency) %><% var h = u.sub.currency !== home ? inHome(u.sub.amount, u.sub.currency) : null; if (h) { %><small>≈ <%= h %></small><% } %></span>
-                  </li>
-                <% }) %>
-              </ol>
-            </section>
-          <% } %>
-
-          <% function row(s) { %>
-            <li class="sb-row is-<%= s.state %>" data-id="<%= s.id %>">
-              <%- mark(s, '') %>
-              <span class="sb-who">
-                <b><% if (s.url) { %><a href="<%= s.url %>" target="_blank" rel="noopener noreferrer"><%= s.author || s.platform %> <span aria-hidden="true">↗</span></a><% } else { %><%= s.author || s.platform %><% } %></b>
-                <small><%= s.author ? s.platform : '' %><%= s.plan ? (s.author ? ' · ' : '') + s.plan : '' %></small>
-              </span>
-              <span class="sb-price"><b><%= money(s.amount, s.currency) %></b><small><%= per(s) %><% var hh = s.currency !== home ? inHome(s.amount, s.currency) : null; if (hh) { %> · ≈ <%= hh %><% } %></small></span>
-              <span class="sb-status">
-                <% if (s.state === 'active') { %>
-                  <% if (s.next) { %><span class="sb-pill <%= soonClass(s.nextIn) %>">Renews <%= niceDate(s.next) %> · <%= when(s.nextIn) %></span><% } else { %><span class="sb-pill">No more payments</span><% } %>
-                  <small>Since <%= niceDate(s.start_date) %> · paid <%= s.paid %>× (<%= money(s.spent, s.currency) %>)<% if (s.end_date) { %> · ends <%= niceDate(s.end_date) %><% } %></small>
-                <% } else if (s.state === 'ending') { %>
-                  <span class="sb-pill off">Cancelled · yours until <%= niceDate(s.end_date) %></span>
-                  <small>No more payments · paid <%= s.paid %>× (<%= money(s.spent, s.currency) %>)</small>
-                <% } else { %>
-                  <span class="sb-pill off">Ended <%= niceDate(s.end_date) %></span>
-                  <small><%= niceDate(s.start_date) %> – <%= niceDate(s.end_date) %> · paid <%= s.paid %>× (<%= money(s.spent, s.currency) %>)</small>
-                <% } %>
-              </span>
-              <span class="sb-acts">
-                <button type="button" class="btn btn-soft sb-btn" data-sb-edit="<%= s.id %>">Edit</button>
-                <% if (s.state === 'active') { %>
-                  <button type="button" class="btn btn-soft sb-btn" data-sb-cancel="<%= s.id %>">Cancel</button>
-                <% } else { %>
-                  <button type="button" class="btn btn-soft sb-btn" data-sb-renew="<%= s.id %>">Resubscribe</button>
-                <% } %>
-              </span>
-            </li>
-          <% } %>
-
-          <section class="sb-sec">
-            <h2 class="sb-h">Renewing <span><%= active.length %></span></h2>
+        <%# ── Summary sentence ── %>
+        <section class="st-card st-say">
+          <p>
             <% if (active.length) { %>
-              <ul class="sb-list"><% active.forEach(row) %></ul>
+              You support <b><%= active.length %> <%= active.length === 1 ? 'creator' : 'creators' %></b> for about <b><%= homeMoney(monthly.total) %></b> a month.
+              <% if (first) { %>Next is <b><%= name(first.sub) %></b>, <%= money(first.sub.amount, first.sub.currency) %> on <%= niceDate(first.date) %> (<%= when(first.in) %>).<% } %>
             <% } else { %>
-              <p class="sb-quiet">Nothing renewing right now.</p>
+              Nothing is renewing right now.
             <% } %>
+          </p>
+          <div class="st-nums">
+            <div><span class="st-k">Next 30 days</span><b class="num"><%= homeMoney(next30.total) %></b></div>
+            <div><span class="st-k">This year</span><b class="num"><%= homeMoney(thisYear.total) %></b></div>
+            <form class="st-home" action="/subscriptions/currency" method="post">
+              <label class="st-k" for="sbHome">Totals in</label>
+              <select id="sbHome" name="currency" data-cur><%- curOptions(home) %></select>
+            </form>
+          </div>
+        </section>
+
+        <%# ── Next 60 days ── %>
+        <section class="st-card st-rib">
+          <div class="st-head"><h2 class="st-h">Next 60 days</h2><span class="st-sub"><%= pays.length %> <%= pays.length === 1 ? 'payment' : 'payments' %><% if (upcoming.length > pays.length) { %> · <%= upcoming.length - pays.length %> ending<% } %></span></div>
+          <div class="st-track" role="list">
+            <div class="st-line"></div>
+            <% for (var i = 1; i <= 60; i++) { var d = new Date(Date.parse(now + 'T00:00:00Z') + i * 864e5); var x = 3 + i / 60 * 94; %>
+              <% if (d.getUTCDate() === 1) { %><i class="st-tick big" style="left:<%= x %>%"></i><span class="st-mon" style="left:<%= x %>%"><%= MON[d.getUTCMonth()] %></span><% } else if (i % 7 === 0) { %><i class="st-tick" style="left:<%= x %>%"></i><% } %>
+            <% } %>
+            <div class="st-today" style="left:3%"><span>Today</span></div>
+            <%
+              // One pin per day; several on the same day share it.
+              var days = [];
+              upcoming.forEach(function(u){ var g = days[days.length - 1]; if (g && g.date === u.date) g.items.push(u); else days.push({ date: u.date, in: u.in, items: [u] }); });
+              var lastX = -10, lift = false;
+              days.forEach(function(g){ var x = 3 + g.in / 60 * 94; lift = (x - lastX < 5.5) ? !lift : false; lastX = x;
+                var allEnd = g.items.every(function(u){ return u.end; });
+                var label = g.items.length > 1 ? g.items.length + ' on ' + niceDate(g.date) : (g.items[0].end ? 'ends' : money(g.items[0].sub.amount, g.items[0].sub.currency));
+                var tip = g.items.map(function(u){ return name(u.sub) + ' · ' + (u.end ? 'ends' : money(u.sub.amount, u.sub.currency)); }).join('\n') + '\n' + niceDate(g.date);
+            %>
+              <button type="button" class="st-pin<%= allEnd ? ' end' : '' %><%= lift ? ' lift' : '' %>" style="left:<%= x %>%" data-edit="<%= g.items[0].sub.id %>" role="listitem" title="<%= tip %>">
+                <span class="st-pin-avs"><% g.items.slice(0, 3).forEach(function(u){ %><%- mark(u.sub, 'sm') %><% }) %></span><span class="st-pin-l"><%= label %></span>
+              </button>
+            <% }) %>
+            <% if (!upcoming.length) { %><p class="st-quiet st-track-empty">Nothing due in the next 60 days.</p><% } %>
+          </div>
+        </section>
+
+        <div class="st-cols">
+          <%# ── Subscriptions ── %>
+          <section class="st-card st-list" id="stList">
+            <div class="st-filter" role="tablist" aria-label="Show">
+              <button type="button" class="chip-btn on" data-filter="active" role="tab">Renewing <span><%= counts.active %></span></button>
+              <button type="button" class="chip-btn" data-filter="ending" role="tab">Cancelled, still yours <span><%= counts.ending %></span></button>
+              <button type="button" class="chip-btn" data-filter="ended" role="tab">Ended <span><%= counts.ended %></span></button>
+            </div>
+            <% [['active', active], ['ending', ending], ['ended', ended]].forEach(function(g){ %>
+              <div class="st-rows" data-rows="<%= g[0] %>"<%= g[0] === 'active' ? '' : ' hidden' %>>
+                <% if (!g[1].length) { %><p class="st-quiet"><%= g[0] === 'active' ? 'Nothing renewing right now.' : g[0] === 'ending' ? 'Nothing cancelled that’s still running.' : 'Nothing has ended yet.' %></p><% } %>
+                <% g[1].forEach(function(s){ var h = s.currency !== home ? inHome(s.amount, s.currency) : null; %>
+                  <div class="st-row is-<%= s.state %>" data-id="<%= s.id %>">
+                    <span class="st-ring" style="--p:<%= s.state === 'active' ? s.pct : 0 %>" title="<%= s.state === 'active' ? s.pct + '% of the paid period used' : '' %>"><%- mark(s, '') %></span>
+                    <span class="st-who-r">
+                      <b><% if (s.url) { %><a href="<%= s.url %>" target="_blank" rel="noopener noreferrer"><%= name(s) %></a><% } else { %><%= name(s) %><% } %></b>
+                      <small><%= [s.author ? s.platform : '', s.plan].filter(Boolean).join(' · ') %></small>
+                    </span>
+                    <span class="st-price"><b class="num"><%= money(s.amount, s.currency) %></b><small><%= per(s) %><% if (h) { %> · ≈ <%= h %><% } %></small></span>
+                    <span class="st-menu-w">
+                      <button type="button" class="st-more" data-menu="<%= s.id %>" aria-label="More for <%= name(s) %>" aria-haspopup="true">⋯</button>
+                      <span class="st-menu" hidden>
+                        <button type="button" data-edit="<%= s.id %>">Edit</button>
+                        <% if (s.state === 'active') { %>
+                          <button type="button" data-change="<%= s.id %>">Change plan from a date…</button>
+                          <% if (s.url) { %><a href="<%= s.url %>" target="_blank" rel="noopener noreferrer">Open creator page ↗</a><% } %>
+                          <button type="button" class="red" data-cancel="<%= s.id %>">Cancel subscription…</button>
+                        <% } else { %>
+                          <button type="button" data-renew="<%= s.id %>" data-pick="same">Resubscribe — same plan</button>
+                          <button type="button" data-renew="<%= s.id %>" data-pick="new">Resubscribe — new plan…</button>
+                          <% if (s.url) { %><a href="<%= s.url %>" target="_blank" rel="noopener noreferrer">Open creator page ↗</a><% } %>
+                          <button type="button" class="red" data-delete="<%= s.id %>">Delete</button>
+                        <% } %>
+                      </span>
+                    </span>
+                    <span class="st-status">
+                      <% if (s.state === 'active') { %>
+                        <% if (s.next) { %><span class="sb-pill <%= soon(s.nextIn) %>">Renews <%= niceDate(s.next) %> · <%= when(s.nextIn) %></span><% } else { %><span class="sb-pill off">No more payments</span><% } %>
+                        <small>Since <%= niceDate(s.start_date) %> · paid <%= s.paid %>×<% if (s.end_date) { %> · stops <%= niceDate(s.end_date) %><% } %></small>
+                      <% } else if (s.state === 'ending') { %>
+                        <span class="sb-pill off">Cancelled · yours until <%= niceDate(s.end_date) %></span>
+                        <small>No more payments · paid <%= s.paid %>×</small>
+                      <% } else { %>
+                        <span class="sb-pill off">Ended <%= niceDate(s.end_date) %></span>
+                        <small><%= niceDate(s.start_date) %> – <%= niceDate(s.end_date) %> · paid <%= s.paid %>×</small>
+                      <% } %>
+                    </span>
+                  </div>
+                <% }) %>
+              </div>
+            <% }) %>
+            <p class="st-hint" data-rows-hint="active">The ring shows how much of the period you’ve paid for is used up.</p>
           </section>
 
-          <% if (ending.length) { %>
-            <section class="sb-sec">
-              <h2 class="sb-h">Cancelled, still yours for now <span><%= ending.length %></span></h2>
-              <ul class="sb-list"><% ending.forEach(row) %></ul>
-            </section>
-          <% } %>
+          <%# ── History ── %>
+          <section class="st-card st-hist" id="sbHist">
+            <div class="st-head">
+              <h2 class="st-h">History</h2>
+              <div class="sb-seg st-tabs" role="tablist" aria-label="History view">
+                <label><input type="radio" name="sbHistView" value="months" checked><span>By month</span></label>
+                <label><input type="radio" name="sbHistView" value="authors"><span>By author</span></label>
+              </div>
+            </div>
+            <div class="st-years" role="group" aria-label="Year">
+              <% years.forEach(function(y, i){ %><button type="button" class="chip-btn<%= i === 0 ? ' on' : '' %>" data-year="<%= y %>"><%= y %></button><% }) %>
+              <button type="button" class="chip-btn" data-year="all" data-only="authors" hidden>All years</button>
+            </div>
 
-          <% if (ended.length) { %>
-            <details class="sb-sec sb-past">
-              <summary class="sb-h">Ended <span><%= ended.length %></span><i class="nav-chev" aria-hidden="true"></i></summary>
-              <ul class="sb-list"><% ended.forEach(row) %></ul>
-            </details>
-          <% } %>
-
-          <% if (months.length) { %>
-            <section class="sb-sec sb-hist" id="sbHist">
-              <div class="sb-hist-head">
-                <h2 class="sb-h">History <span>every payment made</span></h2>
-                <div class="sb-seg sb-tabs" role="tablist" aria-label="History view">
-                  <label><input type="radio" name="sbHistView" value="months" checked><span>By month</span></label>
-                  <label><input type="radio" name="sbHistView" value="authors"><span>By author</span></label>
+            <div data-pane="months">
+              <% years.forEach(function(y, yi){ var vals = MON.map(function(m, i){ return monthTotals[y + '-' + String(i + 1).padStart(2, '0')] || 0; }); var max = Math.max.apply(null, vals.concat([1])); %>
+                <div class="st-bars" data-bars="<%= y %>"<%= yi === 0 ? '' : ' hidden' %>>
+                  <% MON.forEach(function(m, i){ var k = y + '-' + String(i + 1).padStart(2, '0'); var v = vals[i]; %>
+                    <button type="button" class="st-bar<%= k === latestKey ? ' on' : '' %>" data-month="<%= k %>" title="<%= m %> <%= y %> · <%= money(v, home) %>" <%= v ? '' : 'aria-disabled="true"' %>>
+                      <i style="height:<%= v ? Math.max(6, Math.round(v / max * 120)) : 3 %>px"></i><small><%= m.charAt(0) %></small>
+                    </button>
+                  <% }) %>
                 </div>
-              </div>
-              <div class="sb-years" role="group" aria-label="Year">
-                <button type="button" class="ib-chip on" data-year="all">All years</button>
-                <% years.forEach(function(y){ %><button type="button" class="ib-chip" data-year="<%= y %>"><%= y %></button><% }) %>
-              </div>
+              <% }) %>
+              <% months.forEach(function(m){ %>
+                <div class="st-month" data-mkey="<%= m.key %>"<%= m.key === latestKey ? '' : ' hidden' %>>
+                  <div class="st-month-h"><b><%= m.label %></b><span class="num"><b><%= homeMoney(m.sum.total) %></b> · <%= m.items.length %> <%= m.items.length === 1 ? 'payment' : 'payments' %></span></div>
+                  <% m.items.forEach(function(p){ var ph = p.currency !== home ? inHome(p.amount, p.currency) : null; %>
+                    <div class="st-pay">
+                      <span class="st-pay-d"><%= niceDate(p.date) %></span>
+                      <%- mark(p.sub, 'sm') %>
+                      <span class="st-pay-n"><%= name(p.sub) %><small><%= [p.sub.author ? p.sub.platform : '', p.plan].filter(Boolean).join(' · ') %></small></span>
+                      <span class="st-amt num"><%= money(p.amount, p.currency) %><% if (ph) { %><small>≈ <%= ph %></small><% } %></span>
+                    </div>
+                  <% }) %>
+                </div>
+              <% }) %>
+              <p class="st-quiet st-month-none" hidden>No payments that month.</p>
+              <% if (!months.length) { %><p class="st-quiet">Payments show up here as they’re made.</p><% } %>
+            </div>
 
-              <div data-pane="months">
-                <% months.forEach(function(m){ var t = sumText(m.sum); %>
-                  <div class="sb-month" data-year="<%= m.year %>">
-                    <div class="sb-month-h"><b><%= m.label %></b><span><%= t.parts %><% if (t.conv) { %> <small>≈ <%= t.conv %></small><% } %></span></div>
-                    <ul class="sb-pay">
-                      <% m.items.forEach(function(p){ %>
-                        <li>
-                          <span class="sb-pay-d"><%= niceDate(p.date) %></span>
-                          <%- mark(p.sub, 'sm') %>
-                          <span class="sb-tl-n"><%= p.sub.author || p.sub.platform %><small><%= p.sub.author ? p.sub.platform : '' %><%= p.plan ? (p.sub.author ? ' · ' : '') + p.plan : '' %></small></span>
-                          <span class="sb-amt"><%= money(p.amount, p.currency) %><% var ph = p.currency !== home ? inHome(p.amount, p.currency) : null; if (ph) { %><small>≈ <%= ph %></small><% } %></span>
-                        </li>
-                      <% }) %>
-                    </ul>
-                  </div>
-                <% }) %>
-              </div>
-
-              <div data-pane="authors" hidden>
-                <% ['all'].concat(years).forEach(function(y){ var A = byAuthor[y]; var tt = sumText(A.sum); %>
-                  <div class="sb-auth" data-auth-year="<%= y %>"<%= y === 'all' ? '' : ' hidden' %>>
-                    <ul class="sb-arows">
-                      <% A.rows.forEach(function(r, i){ var rt = sumText(r.sum); %>
-                        <li>
-                          <span class="sb-rank"><%= i + 1 %></span>
-                          <%- mark(r.sub, 'sm') %>
-                          <span class="sb-tl-n"><%= r.author %><small><%= [r.platform, r.plans.join(', ')].filter(Boolean).join(' · ') %></small></span>
-                          <span class="sb-acount"><%= r.count %> <%= r.count === 1 ? 'payment' : 'payments' %><small><%= niceDate(r.first) %><%= r.first !== r.last ? ' – ' + niceDate(r.last) : '' %></small></span>
-                          <span class="sb-amt"><%= rt.parts %><% if (rt.conv) { %><small>≈ <%= rt.conv %></small><% } %></span>
-                        </li>
-                      <% }) %>
-                    </ul>
-                    <div class="sb-atotal"><span><%= y === 'all' ? 'All years' : y %> · <%= A.rows.length %> <%= A.rows.length === 1 ? 'author' : 'authors' %></span><b><%= tt.parts %><% if (tt.conv) { %> <small>≈ <%= tt.conv %></small><% } %></b></div>
-                  </div>
-                <% }) %>
-              </div>
-            </section>
-          <% } %>
+            <div data-pane="authors" hidden>
+              <% ['all'].concat(years).forEach(function(y){ var A = byAuthor[y]; if (!A) return; var max = Math.max.apply(null, A.rows.map(function(r){ return r.sum.total || 0; }).concat([1])); %>
+                <div class="st-auth" data-auth-year="<%= y %>"<%= y === years[0] ? '' : ' hidden' %>>
+                  <% A.rows.forEach(function(r){ var parts = r.sum.per.map(function(p){ return money(p.amount, p.currency); }).join(' + '); %>
+                    <div class="st-arow">
+                      <%- mark(r.sub, 'sm') %>
+                      <span class="st-pay-n"><%= r.author %><small><%= r.count %> <%= r.count === 1 ? 'payment' : 'payments' %> · <%= parts %><%= r.plans.length ? ' · ' + r.plans.join(', ') : '' %></small></span>
+                      <b class="num"><%= homeMoney(r.sum.total) %></b>
+                      <span class="st-abar"><i style="width:<%= Math.round((r.sum.total || 0) / max * 100) %>%"></i></span>
+                    </div>
+                  <% }) %>
+                  <% if (!A.rows.length) { %><p class="st-quiet">No payments in <%= y %>.</p><% } %>
+                  <div class="st-atotal"><span><%= y === 'all' ? 'All years' : y %> · <%= A.rows.length %> <%= A.rows.length === 1 ? 'creator' : 'creators' %></span><b class="num"><%= homeMoney(A.sum.total) %></b></div>
+                </div>
+              <% }) %>
+            </div>
+          </section>
+        </div>
         <% } %>
       </div>
     </div>
   </main>
-</div>
-
-
-<%# Add / edit %>
-<div class="dialog-backdrop sb-dlg" id="sbForm" hidden>
-  <form class="dialog-card sb-form" method="post" action="/subscriptions" enctype="multipart/form-data" role="dialog" aria-modal="true" aria-labelledby="sbFormTitle">
-    <div class="sb-form-top">
-      <div class="sb-pic" id="sbPic" aria-hidden="true"><img id="sbPicImg" alt="" hidden><i id="sbPicInit">?</i></div>
-      <div class="sb-form-title">
-        <h3 id="sbFormTitle">Add subscription</h3>
-        <div class="sb-pic-acts">
-          <label class="sb-link sb-upload">Upload picture<input type="file" name="avatar_file" id="sbPicFile" accept="image/*" hidden></label>
-          <button type="button" class="sb-link sb-pic-rm" id="sbPicRm" hidden>Remove</button>
-          <span class="sb-pic-note" id="sbPicNote">Found from the link when it can be.</span>
-        </div>
-      </div>
-      <input type="hidden" name="avatar_src" id="sbPicSrc">
-      <input type="hidden" name="avatar_clear" id="sbPicClear">
-    </div>
-    <label class="field-label" for="sbUrl">Link</label>
-    <div class="sb-url">
-      <input class="input" id="sbUrl" name="url" type="url" inputmode="url" placeholder="Paste the creator’s page, e.g. patreon.com/name" autocomplete="off">
-      <span class="sb-detect" id="sbDetect" aria-live="polite"></span>
-    </div>
-    <div class="sb-two">
-      <div><label class="field-label" for="sbPlatform">Platform</label><input class="input" id="sbPlatform" name="platform" list="sbPlatforms" placeholder="Patreon" autocomplete="off"></div>
-      <div><label class="field-label" for="sbAuthor">Author</label><input class="input" id="sbAuthor" name="author" placeholder="Creator’s name" autocomplete="off"></div>
-    </div>
-    <label class="field-label" for="sbPlan">Plan</label>
-    <input class="input" id="sbPlan" name="plan" placeholder="e.g. Tier 2 · Supporter" autocomplete="off">
-    <div class="sb-two sb-money">
-      <div><label class="field-label" for="sbAmount">Amount per payment</label><input class="input" id="sbAmount" name="amount" inputmode="decimal" placeholder="5.00" required pattern="[0-9]+([.,][0-9]+)*" title="A number, like 5 or 4.99" autocomplete="off"></div>
-      <div><label class="field-label" for="sbCurrency">Currency</label><select class="input sb-cur-sel" id="sbCurrency" name="currency" required data-cur><%- curOptions('USD') %></select></div>
-    </div>
-    <label class="field-label" for="sbEvery">Billed every</label>
-    <div class="sb-every">
-      <input class="input" id="sbEvery" name="every" type="number" min="1" max="365" value="1">
-      <div class="sb-seg" role="radiogroup" aria-label="Period">
-        <% units.forEach(function(u){ %><label><input type="radio" name="unit" value="<%= u %>"<%= u === 'month' ? ' checked' : '' %>><span><%= u.charAt(0).toUpperCase() + u.slice(1) %></span></label><% }) %>
-      </div>
-    </div>
-    <p class="sb-hint sb-every-say" id="sbEverySay" aria-live="polite"></p>
-    <div class="sb-status-row" id="sbStatusRow">
-      <span class="field-label">Status</span>
-      <div class="sb-seg sb-seg-sm" role="radiogroup" aria-label="Status">
-        <label><input type="radio" name="status" value="active" checked><span>Renewing</span></label>
-        <label><input type="radio" name="status" value="cancelled"><span>Cancelled</span></label>
-      </div>
-    </div>
-    <div class="sb-two">
-      <div><label class="field-label" for="sbStart">Start date</label><input class="input" id="sbStart" name="start_date" type="date" required></div>
-      <div><label class="field-label" for="sbEnd">End date <em id="sbEndTag">auto</em></label><input class="input" id="sbEnd" name="end_date" type="date"></div>
-    </div>
-    <p class="sb-hint" id="sbHint"></p>
-    <label class="field-label" for="sbRemind">Remind me</label>
-    <div class="sb-remind"><input class="input" id="sbRemind" name="remind_days" type="number" min="0" max="30" value="3"><span>days before each payment</span></div>
-    <p class="sb-change" id="sbChangeRow" hidden>Price or plan changed? <button type="button" class="sb-link" id="sbChangeBtn">Change plan from a date</button> — earlier payments keep their old price.</p>
-    <div class="dialog-actions sb-actions">
-      <button type="button" class="btn-ghost sb-delete" id="sbDelete" hidden>Delete</button>
-      <span class="sb-sp"></span>
-      <button type="button" class="dialog-cancel" data-sb-close>Cancel</button>
-      <button type="submit" class="dialog-confirm accent" id="sbSave">Add</button>
-    </div>
-  </form>
 </div>
 
 <%# Cancel %>
@@ -296,7 +322,7 @@
       <label class="field-label" for="sbRnPlan">Plan</label>
       <input class="input" id="sbRnPlan" name="plan" placeholder="e.g. Tier 3" autocomplete="off">
       <div class="sb-two sb-money">
-        <div><label class="field-label" for="sbRnAmount">Amount</label><input class="input" id="sbRnAmount" name="amount" inputmode="decimal" required pattern="[0-9]+([.,][0-9]+)*" autocomplete="off"></div>
+        <div><label class="field-label" for="sbRnAmount">Amount per payment</label><input class="input" id="sbRnAmount" name="amount" inputmode="decimal" required pattern="[0-9]+([.,][0-9]+)*" autocomplete="off"></div>
         <div><label class="field-label" for="sbRnCur">Currency</label><select class="input sb-cur-sel" id="sbRnCur" name="currency" required data-cur><%- curOptions('USD') %></select></div>
       </div>
       <label class="field-label" for="sbRnEvery">Billed every</label>
@@ -322,273 +348,269 @@
 window.addEventListener('DOMContentLoaded', function () {
   var page = document.getElementById('sbPage');
   var subs = JSON.parse(page.dataset.subs || '[]');
-  var today = page.dataset.today;
-  var home = page.dataset.home;
+  var today = page.dataset.today, home = page.dataset.home;
+  var rates = null; try { rates = page.dataset.rates ? JSON.parse(page.dataset.rates) : null; } catch (_) {}
   var byId = function (id) { return subs.filter(function (s) { return String(s.id) === String(id); })[0]; };
-  var name = function (s) { return [s.author, s.platform].filter(Boolean).join(' on ') || 'this subscription'; };
+  var nameOf = function (s) { return [s.author, s.platform].filter(Boolean).join(' on ') || 'this subscription'; };
+  var $ = function (id) { return document.getElementById(id); };
 
-  // Currency pickers: the common ones (server-side) plus every currency the
-  // browser knows, so a new one is always there to pick.
-  var allCur = [];
-  try { allCur = Intl.supportedValuesOf('currency'); } catch (_) {}
+  // ── Currency pickers: common ones plus every currency the browser knows.
+  var allCur = []; try { allCur = Intl.supportedValuesOf('currency'); } catch (_) {}
   var curName = function (c) { try { return new Intl.DisplayNames(['en'], { type: 'currency' }).of(c); } catch (_) { return c; } };
   document.querySelectorAll('select[data-cur]').forEach(function (sel) {
     var have = {}; Array.prototype.forEach.call(sel.options, function (o) { have[o.value] = true; });
     var g = document.createElement('optgroup'); g.label = 'All currencies';
-    allCur.forEach(function (c) { if (have[c]) return; var o = document.createElement('option'); o.value = c; o.textContent = c + ' · ' + curName(c); g.appendChild(o); });
+    allCur.forEach(function (c) { if (have[c]) return; var o = document.createElement('option'); o.value = c; o.textContent = sel.hasAttribute('data-short') ? c : c + ' · ' + curName(c); g.appendChild(o); });
     if (g.children.length) sel.appendChild(g);
   });
   function setCur(sel, code) {
     if (!Array.prototype.some.call(sel.options, function (o) { return o.value === code; })) { var o = document.createElement('option'); o.value = code; o.textContent = code; sel.appendChild(o); }
     sel.value = code;
   }
-  var homeIn = document.getElementById('sbHome');
-  if (homeIn) homeIn.addEventListener('change', function () { if (homeIn.value !== home) homeIn.form.submit(); });
+  var homeSel = $('sbHome');
+  if (homeSel) homeSel.addEventListener('change', function () { if (homeSel.value !== home) homeSel.form.submit(); });
+  var fmt = function (v, c) { try { return new Intl.NumberFormat('en', { style: 'currency', currency: c, currencyDisplay: 'code' }).format(v).replace(/ /g, ' '); } catch (_) { return c + ' ' + v.toFixed(2); } };
+  var toHome = function (v, c) { if (c === home) return v; if (!rates || !rates[c] || !rates[home]) return null; return v / rates[c] * rates[home]; };
 
-  // History: by month / by author, and the year.
-  var hist = document.getElementById('sbHist');
-  if (hist) {
-    var year = 'all';
-    var showYear = function () {
-      hist.querySelectorAll('.sb-years .ib-chip').forEach(function (c) { c.classList.toggle('on', c.dataset.year === year); });
-      hist.querySelectorAll('.sb-month').forEach(function (m) { m.hidden = year !== 'all' && m.dataset.year !== year; });
-      hist.querySelectorAll('.sb-auth').forEach(function (a) { a.hidden = a.dataset.authYear !== year; });
-    };
-    hist.querySelector('.sb-years').addEventListener('click', function (e) { var c = e.target.closest('[data-year]'); if (c) { year = c.dataset.year; showYear(); } });
-    hist.querySelectorAll('input[name=sbHistView]').forEach(function (r) {
-      r.addEventListener('change', function () { hist.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== r.value; }); });
-    });
-  }
-
-  // Dialogs.
-  function open(dlg) { dlg.hidden = false; var f = dlg.querySelector('input:not([type=hidden]):not([type=radio])'); setTimeout(function () { if (f) f.focus(); }, 30); }
-  function close(dlg) { dlg.hidden = true; }
-  // The add/edit form only closes with Cancel — clicks outside it (autofill,
-  // password managers, suggestion lists, a drag that ends off the card) must
-  // never throw away what you've typed. The small confirm dialogs still close
-  // on a click outside, but only one that starts and ends outside.
-  document.querySelectorAll('.sb-dlg').forEach(function (d) {
-    var downOutside = false;
-    d.addEventListener('pointerdown', function (e) { downOutside = e.target === d; });
-    d.addEventListener('click', function (e) {
-      if (e.target.closest('[data-sb-close]')) return close(d);
-      if (d.id !== 'sbForm' && e.target === d && downOutside) close(d);
-    });
-  });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.sb-dlg:not([hidden]):not(#sbForm)').forEach(close); });
-
-  var formDlg = document.getElementById('sbForm');
-  var form = formDlg.querySelector('form');
-  var f = function (n) { return form.elements[n]; };
-  var detect = document.getElementById('sbDetect');
-  var touched = {};
-  ['platform', 'author', 'currency'].forEach(function (n) { f(n).addEventListener('input', function () { touched[n] = true; }); f(n).addEventListener('change', function () { touched[n] = true; }); });
-
-  // Picture: shown from the link as soon as it's found, or an upload.
-  var pic = { img: document.getElementById('sbPicImg'), init: document.getElementById('sbPicInit'), file: document.getElementById('sbPicFile'),
-              src: document.getElementById('sbPicSrc'), clear: document.getElementById('sbPicClear'), rm: document.getElementById('sbPicRm'), note: document.getElementById('sbPicNote') };
-  function picInitial() { pic.init.textContent = ((f('author').value || f('platform').value || '?').replace(/^@/, '').charAt(0) || '?').toUpperCase(); }
-  function picShow(url, note) {
-    pic.img.hidden = !url; if (url) pic.img.src = url; else pic.img.removeAttribute('src');
-    pic.init.hidden = !!url; pic.rm.hidden = !url;
-    if (note != null) pic.note.textContent = note;
-  }
-  pic.img.addEventListener('error', function () { pic.img.hidden = true; pic.init.hidden = false; });
-  pic.file.addEventListener('change', function () {
-    var file = pic.file.files[0]; if (!file) return;
-    pic.src.value = ''; pic.clear.value = '';
-    picShow(URL.createObjectURL(file), 'Your picture — saved when you press ' + document.getElementById('sbSave').textContent + '.');
-  });
-  pic.rm.addEventListener('click', function () { pic.file.value = ''; pic.src.value = ''; pic.clear.value = '1'; picShow(null, 'No picture — the first letter shows instead.'); });
-  ['author', 'platform'].forEach(function (n) { f(n).addEventListener('input', picInitial); });
-
-  function fill(s) {
-    touched = {};
-    pic.file.value = ''; pic.src.value = ''; pic.clear.value = '';
-    form.action = s ? '/subscriptions/' + s.id : '/subscriptions';
-    document.getElementById('sbFormTitle').textContent = s ? 'Edit subscription' : 'Add subscription';
-    document.getElementById('sbSave').textContent = s ? 'Save' : 'Add';
-    document.getElementById('sbDelete').hidden = !s;
-    f('url').value = s ? s.url || '' : '';
-    f('platform').value = s ? s.platform : '';
-    f('author').value = s ? s.author : '';
-    f('plan').value = s ? s.plan || '' : '';
-    f('amount').value = s ? s.amount : '';
-    setCur(f('currency'), s ? s.currency : 'USD');
-    f('every').value = s ? s.every : 1;
-    form.querySelectorAll('input[name=unit]').forEach(function (r) { r.checked = r.value === (s ? s.unit : 'month'); });
-    f('start_date').value = s ? s.start_date : today;
-    var st = s && s.state !== 'active' ? 'cancelled' : 'active';
-    form.querySelectorAll('input[name=status]').forEach(function (r) { r.checked = r.value === st; });
-    endManual = !!(s && s.end_date);
-    f('end_date').value = s && s.end_date ? s.end_date : '';
-    syncEnd();
-    document.getElementById('sbChangeRow').hidden = !s;
-    editing = s;
-    f('remind_days').value = s ? s.remind_days : 3;
-    detect.textContent = ''; detect.className = 'sb-detect';
-    if (s) touched = { platform: true, author: true, currency: true };
-    picInitial();
-    if (typeof sayEvery === 'function') sayEvery();
-    picShow(s && s.avatar ? s.avatar : null, 'Found from the link when it can be.');
-  }
-  document.querySelectorAll('[data-sb-add]').forEach(function (b) { b.addEventListener('click', function () { fill(null); open(formDlg); }); });
-  page.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-sb-edit],[data-sb-cancel],[data-sb-renew]'); if (!b) return;
-    var s = byId(b.dataset.sbEdit || b.dataset.sbCancel || b.dataset.sbRenew); if (!s) return;
-    if (b.dataset.sbEdit) { fill(s); open(formDlg); }
-    else if (b.dataset.sbCancel) {
-      var c = document.getElementById('sbCancel');
-      c.querySelector('form').action = '/subscriptions/' + s.id + '/cancel';
-      document.getElementById('sbCancelBody').textContent = 'Cancel ' + name(s) + ' here once you’ve cancelled it on the site. You keep it until the end of the period you paid for, and reminders stop.';
-      document.getElementById('sbCancelEnd').value = s.paid_until || today;
-      open(c);
-    } else openRenew(s, 'renew');
-  });
-
-  // Resubscribe (same or new plan) / change plan from a date.
-  var rn = document.getElementById('sbRenew'), rf = rn.querySelector('form');
-  var rv = function (n) { return rf.elements[n]; };
-  function pickNew() { var p = rf.querySelector('input[name=_pick]:checked'); return !p || p.value === 'new'; }
-  function syncPick() {
-    var mode = rv('mode').value;
-    document.getElementById('sbRnFields').hidden = mode === 'renew' && !pickNew();
-    document.getElementById('sbRnSave').textContent = mode === 'change' ? 'Save new plan' : 'Resubscribe';
-  }
-  rf.querySelectorAll('input[name=_pick]').forEach(function (r) { r.addEventListener('change', syncPick); });
-  function openRenew(s, mode) {
-    rf.action = '/subscriptions/' + s.id + '/renew';
-    rv('mode').value = mode;
-    rv('plan').value = s.plan || ''; rv('amount').value = s.amount; setCur(rv('currency'), s.currency);
-    rv('every').value = s.every;
-    rf.querySelectorAll('input[name=unit]').forEach(function (r) { r.checked = r.value === s.unit; });
-    rf.querySelectorAll('input[name=_pick]').forEach(function (r) { r.checked = r.value === (mode === 'change' ? 'new' : 'same'); });
-    document.getElementById('sbRnPick').hidden = mode === 'change';
-    document.getElementById('sbRnTitle').textContent = mode === 'change' ? 'Change plan' : 'Resubscribe';
-    document.getElementById('sbRnStartLabel').textContent = mode === 'change' ? 'New plan from' : 'Paid again on';
-    document.getElementById('sbRnBody').textContent = mode === 'change'
-      ? 'Payments from this date use the new plan. Earlier ones keep the price you paid, so your history stays right.'
-      : 'Back on ' + name(s) + ' — with the same plan' + (s.plan ? ' (' + s.plan + ')' : '') + ' or a new one. Your earlier payments stay in the history.';
-    // Still yours → carry straight on from where it ends; ended → from today.
-    rv('start_date').value = mode === 'change' ? (s.next || today) : (s.state === 'ending' && s.end_date ? s.end_date : today);
-    syncPick();
-    open(rn);
-  }
-  var editing = null;
-  document.getElementById('sbChangeBtn').addEventListener('click', function () {
-    if (!editing) return;
-    close(formDlg);
-    openRenew(editing, editing.state === 'active' ? 'change' : 'renew');
-  });
-  document.getElementById('sbDelete').addEventListener('click', function () {
-    var id = form.action.split('/').pop(); var s = byId(id); if (!s) return;
-    close(formDlg);
-    openDialog({ title: 'Delete this subscription?', body: name(s) + ' and its history will be removed from this list. This doesn’t cancel it on the site.', confirmLabel: 'Delete', danger: true,
-      onConfirm: function () { var x = document.createElement('form'); x.method = 'post'; x.action = '/subscriptions/' + s.id + '/delete'; document.body.appendChild(x); x.submit(); } });
-  });
-
-  // Paste a link → fill platform, author and the usual currency.
-  var timer = null, last = '';
-  function run() {
-    var v = f('url').value.trim();
-    if (!v || v === last || !/\.[a-z]{2,}/i.test(v)) return;
-    last = v;
-    detect.textContent = 'Looking…'; detect.className = 'sb-detect busy';
-    fetch('/subscriptions/detect?url=' + encodeURIComponent(v), { headers: { Accept: 'application/json' } })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (f('url').value.trim() !== v) return;
-        if (d.error) { detect.textContent = d.error; detect.className = 'sb-detect bad'; return; }
-        if (!/^https?:\/\//i.test(v)) f('url').value = d.url;
-        if (d.platform && !touched.platform) f('platform').value = d.platform;
-        if (d.author && !touched.author) f('author').value = d.author;
-        if (d.currency && !touched.currency) setCur(f('currency'), d.currency);
-        picInitial();
-        if (d.image && !pic.file.files.length) { pic.src.value = d.image; pic.clear.value = ''; picShow(d.image, 'Picture from the link.'); }
-        else if (!d.image && !pic.file.files.length && pic.img.hidden) pic.note.textContent = 'No picture found on that page — upload one if you like.';
-        var bits = [d.platform, d.author].filter(Boolean);
-        detect.textContent = bits.length ? 'Found ' + bits.join(' · ') + (d.author ? '' : ' — add the name') : 'Couldn’t tell — fill it in below';
-        detect.className = 'sb-detect ' + (d.author ? 'ok' : 'meh');
-      })
-      .catch(function () { detect.textContent = 'Couldn’t check the link'; detect.className = 'sb-detect meh'; });
-  }
-  f('url').addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 450); });
-  f('url').addEventListener('paste', function () { clearTimeout(timer); timer = setTimeout(run, 30); });
-  f('url').addEventListener('blur', run);
-
-  // Normalise a pasted link before the browser's own URL check.
-  // End date: works itself out as the end of the period you've paid for
-  // (the next renewal) and moves with the start date and billing period.
-  // Type your own date only if it stops then — that one is kept as is.
-  var endManual = false;
+  // ── Dates (same rules as the server).
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function occ(start, every, unit, k) {
     var p = start.split('-').map(Number);
-    if (unit === 'day' || unit === 'week') {
-      var d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + k * every * (unit === 'week' ? 7 : 1)));
-      return d.toISOString().slice(0, 10);
-    }
-    var m = (p[1] - 1) + k * every * (unit === 'year' ? 12 : 1);
-    var y = p[0] + Math.floor(m / 12); m = m % 12;
-    var last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-    return y + '-' + pad2(m + 1) + '-' + pad2(Math.min(p[2], last));
+    if (unit === 'day' || unit === 'week') return new Date(Date.UTC(p[0], p[1] - 1, p[2] + k * every * (unit === 'week' ? 7 : 1))).toISOString().slice(0, 10);
+    var m = (p[1] - 1) + k * every * (unit === 'year' ? 12 : 1), y = p[0] + Math.floor(m / 12); m = m % 12;
+    return y + '-' + pad2(m + 1) + '-' + pad2(Math.min(p[2], new Date(Date.UTC(y, m + 1, 0)).getUTCDate()));
   }
+
+  // ── Composer ────────────────────────────────────────────────────────────────
+  var form = $('stForm'), comp = $('stComp'), url = $('stUrl'), detect = $('stDetect');
+  var f = { author: $('stAuthor'), platform: $('stPlatform'), amount: $('stAmount'), currency: $('stCurrency'), period: $('stPeriod'), every: $('stEvery'), unit: $('stUnit'),
+            plan: $('stPlan'), start: $('stStart'), end: $('stEnd'), remind: $('stRemind'), status: $('stStatus') };
+  var editing = null, endManual = false, touched = {};
+  ['author', 'platform', 'currency'].forEach(function (n) { ['input', 'change'].forEach(function (ev) { f[n].addEventListener(ev, function () { touched[n] = true; }); }); });
+
+  function period() { return { every: Math.max(1, parseInt(f.every.value, 10) || 1), unit: f.unit.value }; }
+  function setPeriod(every, unit, keepCustom) {
+    f.every.value = every; f.unit.value = unit;
+    var key = every + '|' + unit;
+    var has = Array.prototype.some.call(f.period.options, function (o) { return o.value === key; });
+    f.period.value = has && !keepCustom ? key : 'custom';
+    $('stCustom').hidden = f.period.value !== 'custom';
+    document.querySelectorAll('[data-period]').forEach(function (b) { b.classList.toggle('on', b.dataset.period === key); });
+    sync();
+  }
+  f.period.addEventListener('change', function () {
+    if (f.period.value === 'custom') { $('stCustom').hidden = false; f.every.focus(); sync(); return; }
+    var p = f.period.value.split('|'); setPeriod(+p[0], p[1]);
+  });
+  [f.every, f.unit].forEach(function (el) { el.addEventListener('input', function () { var p = period(); setPeriod(p.every, p.unit, true); }); });
+  document.querySelectorAll('[data-period]').forEach(function (b) { b.addEventListener('click', function () { var p = b.dataset.period.split('|'); setPeriod(+p[0], p[1]); }); });
+
   function autoEnd() {
-    var start = f('start_date').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return '';
-    var every = Math.max(1, parseInt(f('every').value, 10) || 1);
-    var u = form.querySelector('input[name=unit]:checked'); var unit = u ? u.value : 'month';
-    for (var k = 1; k < 20000; k++) { var d = occ(start, every, unit, k); if (d > today) return d; }
+    var s = f.start.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+    var p = period();
+    for (var k = 1; k < 20000; k++) { var d = occ(s, p.every, p.unit, k); if (d > today) return d; }
     return '';
   }
-  var endTag = document.getElementById('sbEndTag'), hint = document.getElementById('sbHint');
-  function cancelled() { var r = form.querySelector('input[name=status]:checked'); return r && r.value === 'cancelled'; }
-  function syncEnd() {
-    if (!endManual) f('end_date').value = autoEnd();
-    if (cancelled()) {
-      endTag.textContent = 'yours until';
-      hint.innerHTML = 'Cancelled — no more payments or reminders. You keep it until this date.';
-      return;
-    }
-    endTag.textContent = endManual ? 'set by you' : 'auto';
-    hint.innerHTML = endManual
-      ? 'It stops on this date — no payments after it. <button type="button" class="sb-link" id="sbEndAuto">Work it out for me</button>'
-      : 'The end of the period you’ve paid for. It moves on by itself each time it renews.';
-    var b = document.getElementById('sbEndAuto');
-    if (b) b.addEventListener('click', function () { endManual = false; syncEnd(); });
+  function cancelled() { return f.status.value === 'cancelled'; }
+  // Keep the "paid until" line, the monthly figure and the button text current.
+  function sync() {
+    if (!endManual && !cancelled()) f.end.value = autoEnd();
+    var c = cancelled();
+    $('stEndSay').textContent = c ? 'Cancelled · yours until' : endManual ? 'Stops on' : '↻ Paid until';
+    $('stEndTail').textContent = c ? 'no more payments or reminders' : endManual ? 'no payments after it' : 'then renews by itself';
+    $('stEndAuto').hidden = !endManual || c;
+    $('stAuto').classList.toggle('off', c);
+    $('stStatusBtn').textContent = c ? 'Still renewing? Switch back' : 'Already cancelled? Add it as cancelled';
+    var amt = parseFloat(String(f.amount.value).replace(/,/g, '')), p = period();
+    var days = { day: 1, week: 7, month: 30.44, year: 365.25 }[p.unit] * p.every;
+    if (amt > 0) {
+      var mo = amt * 30.44 / days, h = toHome(mo, f.currency.value);
+      $('stMonthly').textContent = (Math.abs(days - 30.44) > 1 || f.currency.value !== home) ? '≈ ' + fmt(h != null ? h : mo, h != null ? home : f.currency.value) + ' a month' : fmt(amt, f.currency.value) + ' a month';
+    } else $('stMonthly').textContent = 'fill in the amount';
+    var who = f.author.value.trim() || f.platform.value.trim();
+    $('stSave').textContent = editing ? 'Save' : who ? 'Add ' + (who.length > 24 ? who.slice(0, 22) + '…' : who) : 'Add';
+    picInitial();
   }
-  ['start_date', 'every'].forEach(function (n) { f(n).addEventListener('input', syncEnd); f(n).addEventListener('change', syncEnd); });
-  // Say it in words: "CNY 248 once every 5 months · about CNY 49.60 a month".
-  var say = document.getElementById('sbEverySay');
-  function sayEvery() {
-    var amt = parseFloat(String(f('amount').value).replace(/,/g, '')), cur = f('currency').value;
-    var every = Math.max(1, parseInt(f('every').value, 10) || 1);
-    var u = form.querySelector('input[name=unit]:checked'); var unit = u ? u.value : 'month';
-    if (!(amt > 0)) { say.textContent = ''; return; }
-    var fmt = function (v) { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur, currencyDisplay: 'code' }).format(v); } catch (_) { return cur + ' ' + v.toFixed(2); } };
-    var days = { day: 1, week: 7, month: 30.44, year: 365.25 }[unit] * every;
-    var period = every === 1 ? 'every ' + unit : 'once every ' + every + ' ' + unit + 's';
-    say.textContent = 'You pay ' + fmt(amt) + ' ' + period + (Math.abs(days - 30.44) > 1 ? ' · about ' + fmt(amt * 30.44 / days) + ' a month' : '') + '.';
-  }
-  ['amount', 'every', 'currency'].forEach(function (n) { f(n).addEventListener('input', sayEvery); f(n).addEventListener('change', sayEvery); });
-  form.querySelectorAll('input[name=unit]').forEach(function (r) { r.addEventListener('change', sayEvery); });
-  form.querySelectorAll('input[name=unit]').forEach(function (r) { r.addEventListener('change', syncEnd); });
-  f('end_date').addEventListener('input', function () { endManual = !!f('end_date').value; syncEnd(); });
-  form.querySelectorAll('input[name=status]').forEach(function (r) {
-    r.addEventListener('change', function () {
-      // Cancelling: yours until the end of the paid period. Back to renewing:
-      // the end date works itself out again.
-      if (!cancelled()) endManual = false;
-      syncEnd();
-    });
+  [f.amount, f.currency, f.start, f.author, f.platform].forEach(function (el) { el.addEventListener('input', sync); el.addEventListener('change', sync); });
+  f.end.addEventListener('input', function () { if (!cancelled()) endManual = !!f.end.value; sync(); });
+  $('stEndAuto').addEventListener('click', function () { endManual = false; sync(); });
+  $('stStatusBtn').addEventListener('click', function () {
+    if (cancelled()) { f.status.value = 'active'; endManual = false; }
+    else { f.status.value = 'cancelled'; if (!endManual) f.end.value = autoEnd(); }
+    sync();
   });
 
+  // Picture: from the link as soon as it's found, or an upload.
+  var pic = { img: $('stPicImg'), init: $('stPicInit'), file: $('stPicFile'), src: $('stPicSrc'), clear: $('stPicClear'), rm: $('stPicRm') };
+  function picInitial() { pic.init.textContent = ((f.author.value || f.platform.value || '?').replace(/^@/, '').charAt(0) || '?').toUpperCase(); }
+  function picShow(u) { pic.img.hidden = !u; if (u) pic.img.src = u; else pic.img.removeAttribute('src'); pic.init.hidden = !!u; pic.rm.hidden = !u; }
+  pic.img.addEventListener('error', function () { pic.img.hidden = true; pic.init.hidden = false; });
+  pic.file.addEventListener('change', function () { var file = pic.file.files[0]; if (!file) return; pic.src.value = ''; pic.clear.value = ''; picShow(URL.createObjectURL(file)); });
+  pic.rm.addEventListener('click', function () { pic.file.value = ''; pic.src.value = ''; pic.clear.value = '1'; picShow(null); });
+
+  function reset() {
+    f.author.value = ''; f.platform.value = ''; f.plan.value = ''; f.amount.value = ''; setCur(f.currency, 'USD');
+    f.start.value = today; f.remind.value = 3; f.status.value = 'active'; endManual = false; f.end.value = '';
+    pic.file.value = ''; pic.src.value = ''; pic.clear.value = ''; picShow(null);
+    setPeriod(1, 'month');
+  }
+  function openComp(s) {
+    var wasEditing = editing;
+    editing = s || null; touched = s ? { author: true, platform: true, currency: true } : {};
+    form.action = s ? '/subscriptions/' + s.id : '/subscriptions';
+    $('stMode').textContent = s ? 'Editing' : 'New subscription';
+    $('stDelete').hidden = !s;
+    if (s) {
+      url.value = s.url || ''; f.author.value = s.author || ''; f.platform.value = s.platform || ''; f.plan.value = s.plan || '';
+      f.amount.value = s.amount; setCur(f.currency, s.currency); f.start.value = s.start_date; f.remind.value = s.remind_days;
+      f.status.value = s.state === 'active' ? 'active' : 'cancelled';
+      endManual = !!s.end_date && s.state === 'active'; f.end.value = s.end_date || '';
+      pic.file.value = ''; pic.src.value = ''; pic.clear.value = ''; picShow(s.avatar);
+      setPeriod(s.every, s.unit);
+      detect.textContent = '';
+    } else if (comp.hidden || wasEditing) reset();
+    comp.hidden = false;
+    form.classList.add('open');
+    sync();
+  }
+  function closeComp() {
+    comp.hidden = true; form.classList.remove('open'); editing = null; url.value = ''; last = ''; detect.textContent = ''; detect.className = 'st-detect';
+    form.action = '/subscriptions';
+  }
+  $('stOpen').addEventListener('click', function () { openComp(editing); if (url.value.trim()) run(); else f.author.focus(); });
+  $('stClose').addEventListener('click', closeComp);
+  url.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); openComp(editing); run(); } });
+
+  // Paste a link → name, platform, picture and the usual currency.
+  var timer = null, last = '';
+  function run() {
+    var v = url.value.trim();
+    if (!v || v === last || !/\.[a-z]{2,}/i.test(v)) return;
+    last = v; if (comp.hidden) openComp(null);
+    detect.textContent = 'Looking…'; detect.className = 'st-detect busy';
+    fetch('/subscriptions/detect?url=' + encodeURIComponent(v), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (url.value.trim() !== v) return;
+        if (d.error) { detect.textContent = d.error; detect.className = 'st-detect bad'; return; }
+        if (d.platform && !touched.platform) f.platform.value = d.platform;
+        if (d.author && !touched.author) f.author.value = d.author;
+        if (d.currency && !touched.currency) setCur(f.currency, d.currency);
+        if (d.image && !pic.file.files.length) { pic.src.value = d.image; pic.clear.value = ''; picShow(d.image); }
+        detect.textContent = d.author ? '✓ Found on ' + (d.platform || 'the page') : d.platform ? d.platform + ' · add the name' : 'Fill in the name below';
+        detect.className = 'st-detect ' + (d.author ? 'ok' : 'meh');
+        sync();
+        if (!f.amount.value) f.amount.focus();
+      })
+      .catch(function () { detect.textContent = 'Couldn’t check the link'; detect.className = 'st-detect meh'; });
+  }
+  url.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 450); });
+  url.addEventListener('paste', function () { clearTimeout(timer); timer = setTimeout(run, 30); });
+
   form.addEventListener('submit', function (e) {
-    // An auto end date is just the next renewal — don't save it as a stop date.
-    if (!endManual && !cancelled()) f('end_date').value = '';
-    var u = f('url'); var v = u.value.trim();
-    if (v && !/^https?:\/\//i.test(v)) u.value = 'https://' + v;
-  }, true);
-  f('url').setAttribute('type', 'text');
+    if (!f.author.value.trim() && !f.platform.value.trim()) { e.preventDefault(); showToast('Add the creator’s name or platform', 'error'); f.author.focus(); return; }
+    var v = url.value.trim(); if (v && !/^https?:\/\//i.test(v)) url.value = 'https://' + v;
+    if (!endManual && !cancelled()) f.end.value = '';
+    var p = period(); f.every.value = p.every; f.unit.value = p.unit;
+  });
+  function post(action) { var x = document.createElement('form'); x.method = 'post'; x.action = action; document.body.appendChild(x); x.submit(); }
+  $('stDelete').addEventListener('click', function () {
+    var s = editing; if (!s) return;
+    openDialog({ title: 'Delete this subscription?', body: nameOf(s) + ' and its payment history will be removed from this list. This doesn’t cancel it on the site.', confirmLabel: 'Delete', danger: true, onConfirm: function () { post('/subscriptions/' + s.id + '/delete'); } });
+  });
+
+  // ── Dialogs (cancel, resubscribe / change plan).
+  function open(dlg) { dlg.hidden = false; var i = dlg.querySelector('input:not([type=hidden]):not([type=radio])'); setTimeout(function () { if (i) i.focus(); }, 30); }
+  function close(dlg) { dlg.hidden = true; }
+  document.querySelectorAll('.sb-dlg').forEach(function (d) {
+    var downOutside = false;
+    d.addEventListener('pointerdown', function (e) { downOutside = e.target === d; });
+    d.addEventListener('click', function (e) { if (e.target.closest('[data-sb-close]') || (e.target === d && downOutside)) close(d); });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { document.querySelectorAll('.sb-dlg:not([hidden])').forEach(close); closeMenus(); } });
+  var rn = $('sbRenew'), rf = rn.querySelector('form'), rv = function (n) { return rf.elements[n]; };
+  function pickNew() { var p = rf.querySelector('input[name=_pick]:checked'); return !p || p.value === 'new'; }
+  function syncPick() { $('sbRnFields').hidden = rv('mode').value === 'renew' && !pickNew(); $('sbRnSave').textContent = rv('mode').value === 'change' ? 'Save new plan' : 'Resubscribe'; }
+  rf.querySelectorAll('input[name=_pick]').forEach(function (r) { r.addEventListener('change', syncPick); });
+  function openRenew(s, mode, pick) {
+    rf.action = '/subscriptions/' + s.id + '/renew'; rv('mode').value = mode;
+    rv('plan').value = s.plan || ''; rv('amount').value = s.amount; setCur(rv('currency'), s.currency); rv('every').value = s.every;
+    rf.querySelectorAll('input[name=unit]').forEach(function (r) { r.checked = r.value === s.unit; });
+    rf.querySelectorAll('input[name=_pick]').forEach(function (r) { r.checked = r.value === (mode === 'change' ? 'new' : pick || 'same'); });
+    $('sbRnPick').hidden = mode === 'change';
+    $('sbRnTitle').textContent = mode === 'change' ? 'Change plan' : 'Resubscribe';
+    $('sbRnStartLabel').textContent = mode === 'change' ? 'New plan from' : 'Paid again on';
+    $('sbRnBody').textContent = mode === 'change'
+      ? 'Payments from this date use the new plan. Earlier ones keep the price you paid.'
+      : 'Back on ' + nameOf(s) + ' with the same plan' + (s.plan ? ' (' + s.plan + ')' : '') + ' or a new one. Earlier payments stay in the history.';
+    rv('start_date').value = mode === 'change' ? (s.next || today) : (s.state === 'ending' && s.end_date ? s.end_date : today);
+    syncPick(); open(rn);
+  }
+
+  // ── List: filters, ⋯ menus and actions.
+  function closeMenus() { document.querySelectorAll('.st-menu:not([hidden])').forEach(function (m) { m.hidden = true; }); }
+  document.addEventListener('click', function (e) { if (!e.target.closest('.st-menu-w')) closeMenus(); });
+  page.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-filter],[data-menu],[data-edit],[data-change],[data-cancel],[data-renew],[data-delete]'); if (!b) return;
+    var d = b.dataset;
+    if (d.filter) {
+      document.querySelectorAll('[data-filter]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      document.querySelectorAll('[data-rows]').forEach(function (r) { r.hidden = r.dataset.rows !== d.filter; });
+      var h = document.querySelector('[data-rows-hint]'); if (h) h.hidden = d.filter !== 'active';
+      return;
+    }
+    if (d.menu) { var m = b.nextElementSibling, was = !m.hidden; closeMenus(); m.hidden = was; return; }
+    closeMenus();
+    var s = byId(d.edit || d.change || d.cancel || d.renew || d.delete); if (!s) return;
+    if (d.edit) { openComp(s); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else if (d.change) openRenew(s, 'change');
+    else if (d.renew) openRenew(s, 'renew', d.pick);
+    else if (d.cancel) {
+      var c = $('sbCancel'); c.querySelector('form').action = '/subscriptions/' + s.id + '/cancel';
+      $('sbCancelBody').textContent = 'Mark ' + nameOf(s) + ' as cancelled once you’ve cancelled it on the site. You keep it until the end of the period you paid for, and reminders stop.';
+      $('sbCancelEnd').value = s.paid_until || today; open(c);
+    } else if (d.delete) {
+      openDialog({ title: 'Delete this subscription?', body: nameOf(s) + ' and its payment history will be removed from this list.', confirmLabel: 'Delete', danger: true, onConfirm: function () { post('/subscriptions/' + s.id + '/delete'); } });
+    }
+  });
+
+  // ── History: month bars, by author, year.
+  var hist = $('sbHist');
+  if (hist) {
+    var firstYear = hist.querySelector('[data-year]:not([data-only])');
+    var year = firstYear ? firstYear.dataset.year : 'all', view = 'months';
+    function showMonth(k) {
+      hist.querySelectorAll('.st-bar').forEach(function (b) { b.classList.toggle('on', b.dataset.month === k); });
+      var any = false;
+      hist.querySelectorAll('.st-month').forEach(function (m) { var on = m.dataset.mkey === k; m.hidden = !on; if (on) any = true; });
+      var none = hist.querySelector('.st-month-none'); if (none) none.hidden = any || !hist.querySelectorAll('.st-month').length;
+    }
+    function showYear() {
+      hist.querySelectorAll('[data-year]').forEach(function (c) { c.classList.toggle('on', c.dataset.year === year); if (c.dataset.only) c.hidden = view !== 'authors'; });
+      hist.querySelectorAll('[data-bars]').forEach(function (b) { b.hidden = b.dataset.bars !== year; });
+      hist.querySelectorAll('.st-auth').forEach(function (a) { a.hidden = a.dataset.authYear !== year; });
+      if (view === 'months') {
+        var bars = hist.querySelector('[data-bars="' + year + '"]'); if (!bars) return;
+        var withPay = Array.prototype.filter.call(bars.querySelectorAll('.st-bar'), function (b) { return !b.hasAttribute('aria-disabled'); });
+        showMonth(withPay.length ? withPay[withPay.length - 1].dataset.month : '');
+      }
+    }
+    hist.addEventListener('click', function (e) {
+      var y = e.target.closest('[data-year]'); if (y) { year = y.dataset.year; showYear(); return; }
+      var m = e.target.closest('.st-bar'); if (m && !m.hasAttribute('aria-disabled')) showMonth(m.dataset.month);
+    });
+    hist.querySelectorAll('input[name=sbHistView]').forEach(function (r) {
+      r.addEventListener('change', function () {
+        view = r.value;
+        hist.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== view; });
+        if (view === 'months' && year === 'all' && firstYear) year = firstYear.dataset.year;
+        showYear();
+      });
+    });
+  }
+
+  // Open straight into adding when there's nothing yet.
+  if (!subs.length) openComp(null);
 });
 </script>
 <%- include('partials/foot') %>

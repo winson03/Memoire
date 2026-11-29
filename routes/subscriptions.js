@@ -41,7 +41,7 @@ router.get('/', async (req, res, next) => {
     subs.backfillAvatars(req.user.id);
     const all = subs.listFor(req.user.id).map((s) => subs.describe(s, now));
     const home = homeCurrency(req.user.id);
-    const r = all.some((s) => s.currency !== home) ? await fx.rates() : null;
+    const r = await fx.rates();
     const conv = (amt, cur) => fx.convert(amt, cur, home, r);
 
     const active = all.filter((s) => s.state === 'active').sort((a, b) => (a.next || '9999').localeCompare(b.next || '9999'));
@@ -58,9 +58,17 @@ router.get('/', async (req, res, next) => {
     };
     const monthly = sumBy(active, (s) => s.monthly);
 
-    // Every payment in the next 30 days (a weekly one can land several times).
+    // How far through the paid period each renewing one is (for the ring).
+    const unitDays = { day: 1, week: 7, month: 30.44, year: 365.25 };
+    active.forEach((s) => {
+      const len = unitDays[s.unit] * s.every;
+      s.pct = s.next ? Math.max(4, Math.min(100, Math.round(100 - (s.nextIn / len) * 100))) : 100;
+    });
+
+    // Every payment in the next 60 days (a weekly one can land several times),
+    // plus the day each cancelled one runs out.
     const upcoming = [];
-    const horizon = 30;
+    const horizon = 60;
     active.forEach((s) => {
       if (!s.next) return;
       let k = 0, d = s.next;
@@ -73,8 +81,12 @@ router.get('/', async (req, res, next) => {
         d = subs.occurrence(s, k);
       }
     });
+    ending.forEach((s) => {
+      const left = Math.round((Date.parse(s.end_date) - Date.parse(now)) / 86400000);
+      if (left >= 0 && left <= horizon) upcoming.push({ sub: s, date: s.end_date, in: left, end: true });
+    });
     upcoming.sort((a, b) => a.date.localeCompare(b.date) || a.sub.id - b.sub.id);
-    const next30 = sumBy(upcoming.map((u) => u.sub), (s) => s.amount);
+    const next30 = sumBy(upcoming.filter((u) => !u.end && u.in <= 30).map((u) => u.sub), (s) => s.amount);
 
     // History: every payment made (old plans at their old price), newest first,
     // and per author per year.
@@ -106,8 +118,12 @@ router.get('/', async (req, res, next) => {
       byAuthor[y] = { rows, sum: sumBy(history.filter((p) => y === 'all' || p.date.startsWith(y)), (x) => x.amount) };
     });
 
+    const thisYear = sumBy(history.filter((p) => p.date.startsWith(now.slice(0, 4))), (x) => x.amount);
+    if (!years.includes(now.slice(0, 4))) years.unshift(now.slice(0, 4));
+
     res.render('subscriptions', {
-      now, home, active, ending, ended, upcoming, monthly, next30, months, years, byAuthor,
+      now, home, active, ending, ended, upcoming, monthly, next30, thisYear, months, years, byAuthor,
+      rates: r && r.rates ? r.rates : null,
       ratesDate: r && r.updated ? r.updated.replace(/ \d\d:\d\d:\d\d.*$/, '') : null,
       inHome: (amt, cur) => { const v = conv(amt, cur); return v == null ? null : subs.money(v, home); },
       money: subs.money, niceDate: (d) => subs.niceDate(d, now), when: subs.when, units: subs.UNITS,
