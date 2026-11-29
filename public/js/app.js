@@ -2707,6 +2707,8 @@ function initReadingPage() {
         return true;
       },
     });
+    // The first image showed before `lb` existed: set its bookmark button now.
+    { const it0 = items[lb.index()]; const mb0 = lb.el.querySelector('[data-lb="mark"]'); const on0 = !it0.fig.querySelector('.fig-bm').hidden; mb0.textContent = on0 ? '★ Bookmarked' : '☆ Bookmark'; mb0.classList.toggle('on', on0); }
     lb.el.querySelector('[data-lb="auto"]').addEventListener('click', (e) => {
       e.stopPropagation();
       if (auto) { stopAuto(); return; }
@@ -2750,6 +2752,17 @@ function initReadingPage() {
     const items = itemsFor(part);
     open(part, Math.max(0, items.findIndex((it) => it.fig === fig)));
   }));
+
+  // ?at=<media id> (from Bookmarks): open the reader right at that photo.
+  const atId = new URLSearchParams(window.location.search).get('at');
+  const atFig = atId && document.querySelector(`.reader-figs figure[data-media-id="${CSS.escape(atId)}"]`);
+  if (atFig) {
+    const part = atFig.dataset.part;
+    if (part !== 'story') showEnding(part);
+    const items = itemsFor(part);
+    const k = items.findIndex((it) => it.fig === atFig);
+    if (k >= 0) setTimeout(() => open(part, k), 60);
+  }
 
   // Mini bar once the header has scrolled away.
   const mini = document.getElementById('readerMini');

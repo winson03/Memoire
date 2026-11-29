@@ -6,7 +6,9 @@
 const express = require('express');
 const router = express.Router();
 const { ensureAuth } = require('../middleware/auth');
-const { Folders } = require('../lib/queries');
+const { Folders, Books } = require('../lib/queries');
+const db = require('../lib/db');
+const trash = require('../lib/trash');
 const { FOLDER_PALETTE } = require('../lib/themes');
 const storage = require('../lib/storage');
 
@@ -46,13 +48,16 @@ router.post('/order', (req, res) => {
   res.json({ ok: true, count: ids.length });
 });
 
-// Delete a folder AND everything in it — its stories (with their endings and
-// media) and its photos/videos — permanently. Owner only.
+// Delete a folder AND everything in it. Its stories (with their endings) and
+// its photos/videos go to Recently deleted, where each can be restored for 30
+// days (back with no folder). Owner only.
 router.post('/:id/delete', (req, res) => {
   const folder = Folders.findById(parseInt(req.params.id, 10));
   if (folder && folder.user_id === req.user.id) {
-    Folders.contentKeys(folder.id).forEach((k) => storage.remove(k));
-    Folders.removeWithContents(folder.id);
+    Books.listByFolder(folder.id).filter((b) => b.user_id === req.user.id).forEach((b) => trash.trashStory(b));
+    db.prepare('SELECT * FROM gallery_images WHERE folder_id = ? AND user_id = ?').all(folder.id, req.user.id).forEach((g) => trash.trashPhoto(g));
+    Folders.removeWithContents(folder.id); // only the empty folder row is left to remove
+    req.flash('info', `Folder “${folder.name}” deleted. Its stories and photos are in Recently deleted for 30 days.`);
   }
   res.redirect('/library');
 });

@@ -148,6 +148,8 @@ app.use('/', require('./routes/public'));
 app.use('/', require('./routes/app'));
 app.use('/folders', require('./routes/folders'));
 app.use('/gallery', require('./routes/gallery'));
+app.use('/trash', require('./routes/trash'));
+app.use('/inbox', require('./routes/inbox'));
 // Collections feature disabled — router unmounted (see routes/collections.js).
 // app.use('/collections', require('./routes/collections'));
 app.use('/', require('./routes/stories'));
@@ -174,6 +176,14 @@ app.use((err, req, res, next) => {
 try { seedAdmin(); } catch (e) { console.error('[seed-admin]', e.message); }
 
 const PORT = process.env.PORT || 8000;
+// Recently deleted: anything older than 30 days is removed for good.
+{
+  const trash = require('./lib/trash');
+  const sweep = () => { try { trash.purgeExpired(); } catch (e) { console.error('[trash] sweep failed:', e.message); } };
+  setTimeout(sweep, 60 * 1000);
+  setInterval(sweep, 6 * 60 * 60 * 1000);
+}
+
 app.listen(PORT, () => {
   console.log(`\n  Mémoire is running → http://localhost:${PORT}`);
   console.log(`  Media storage:    ${storage.backend === 'telegram' ? 'Telegram' : `local disk (${storage.MEDIA_DIR})`}`);

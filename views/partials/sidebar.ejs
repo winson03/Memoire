@@ -16,10 +16,13 @@
   var navGroups = [
     { label: null, items: [
       { key: 'dashboard',  label: 'Dashboard',    href: '/dashboard' },
+      { key: 'inbox',      label: 'Inbox',        href: '/inbox', badge: (typeof navCounts !== 'undefined' && navCounts.inbox) || 0 },
       { key: 'library',    label: 'Your library', href: '/library' },
       { key: 'favourites', label: 'Favourites',   href: '/favourites' },
+      { key: 'bookmarks',  label: 'Bookmarks',    href: '/bookmarks' },
       { key: 'import',     label: 'Save from web', href: '/import' },
       { key: 'discover',   label: 'Discover',     href: '/discover' },
+      { key: 'trash',      label: 'Recently deleted', href: '/trash' },
     ] },
     { label: 'Account', items: [
       { key: 'reports',    label: 'Reports',      href: '/reports' },
@@ -49,7 +52,7 @@
       <% if (g.label) { %><div class="nav-group-label"><%= g.label %></div><% } %>
       <% g.items.forEach(function(n){ %>
         <a href="<%= n.href %>" class="nav-item <%= isActive(n.key) ? 'active' : '' %>">
-          <span class="nav-dot"></span><%= n.label %>
+          <span class="nav-dot"></span><%= n.label %><% if (n.badge) { %><span class="nav-badge"><%= n.badge > 99 ? '99+' : n.badge %></span><% } %>
         </a>
       <% }) %>
     <% }) %>

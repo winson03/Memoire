@@ -1,6 +1,6 @@
 'use strict';
 
-const { Favourites, Notifications } = require('../lib/queries');
+const { Favourites, Notifications, Gallery } = require('../lib/queries');
 const Settings = require('../lib/settings');
 
 // Gate the app shell — unauthenticated visitors are sent to the login screen.
@@ -22,6 +22,7 @@ function locals(req, res, next) {
   res.locals.favIds = req.user ? Favourites.idsForUser(req.user.id) : [];
   res.locals.query = req.query.q || '';
   res.locals.path = req.path;
+  res.locals.navCounts = { inbox: req.user ? Gallery.inboxCount(req.user.id) : 0 };
   // Fast preview trades bandwidth and memory for instant previews. Admins turn
   // it on for themselves from /settings — never applies to storytellers, whose
   // phones are the reason the media windowing exists in the first place.

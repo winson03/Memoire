@@ -1,0 +1,170 @@
+<%- include('partials/head', { title: 'Inbox' }) %>
+<div class="shell">
+  <%- include('partials/sidebar') %>
+  <main class="main">
+    <%- include('partials/topbar', { pageTitle: 'Inbox', searchAction: '/library' }) %>
+    <div class="content">
+      <div class="page inbox-page" id="inboxPage"
+           data-stories="<%= JSON.stringify(stories) %>" data-folders="<%= JSON.stringify(folders.map(function(f){ return { id: f.id, name: f.name }; })) %>">
+        <div class="ib-head">
+          <h2>Inbox <span class="ib-count"><%= items.length %> new</span></h2>
+          <% if (items.length) { %><button type="button" class="btn btn-soft" id="ibAll">Select all</button><% } %>
+        </div>
+        <p class="ib-lede">New saves from the extension, iPhone Shortcut and Paste a link (with no folder picked) wait here. Tap photos to tick them, then file them. Double-click or tap ⤢ to look closer.</p>
+
+        <% if (!items.length) { %>
+          <div class="empty"><div class="et">All filed</div><div class="eh">New saves from <a href="/import">Save from web</a> show up here.</div></div>
+        <% } else { %>
+          <div class="ib-chips" role="group" aria-label="Filter by source">
+            <button type="button" class="ib-chip on" data-src="">All<span><%= items.length %></span></button>
+            <% Object.keys(sources).sort().forEach(function(k){ %>
+              <button type="button" class="ib-chip" data-src="<%= k %>"><%= k %><span><%= sources[k] %></span></button>
+            <% }) %>
+          </div>
+          <div class="ib-grid" id="ibGrid">
+            <% items.forEach(function(g, i){ var video = /^video\//.test(g.mime || ''); %>
+              <div class="ib-tile" data-id="<%= g.id %>" data-src="<%= g.source || 'Web' %>" data-kind="<%= video ? 'video' : 'photo' %>" tabindex="0" role="checkbox" aria-checked="false" aria-label="<%= g.file_name || 'Photo' %>">
+                <img src="/gallery/<%= g.id %>/raw?w=640" alt="" loading="lazy" decoding="async" onerror="this.closest('.ib-tile').classList.add('noimg')">
+                <span class="ib-src"><%= g.source || 'Web' %></span>
+                <% if (video) { %><span class="ib-vid">▶ Video</span><% } %>
+                <button type="button" class="ib-zoom" aria-label="Look closer">⤢</button>
+                <span class="ib-tick" aria-hidden="true">✓</span>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="ib-dock" id="ibDock" hidden>
+  <span class="ib-n" id="ibN">0 ticked</span>
+  <button type="button" class="btn btn-accent" data-act="make">Make a story</button>
+  <button type="button" class="btn btn-soft" data-act="add">Add to story</button>
+  <button type="button" class="btn btn-soft" data-act="file">Move to folder</button>
+  <button type="button" class="btn btn-soft" data-act="keep">Keep in library</button>
+  <button type="button" class="btn btn-soft ib-del" data-act="delete">Delete</button>
+  <button type="button" class="btn btn-soft" data-act="clear">Done</button>
+</div>
+
+<script>
+window.addEventListener('DOMContentLoaded', function () {
+  var page = document.getElementById('inboxPage');
+  var grid = document.getElementById('ibGrid');
+  if (!grid) return;
+  var dock = document.getElementById('ibDock');
+  var stories = JSON.parse(page.dataset.stories || '[]');
+  var folders = JSON.parse(page.dataset.folders || '[]');
+  var order = []; // ticked ids, in the order they were ticked
+
+  function tiles() { return Array.prototype.slice.call(grid.querySelectorAll('.ib-tile')); }
+  function sync() {
+    tiles().forEach(function (t) { var on = order.indexOf(t.dataset.id) >= 0; t.classList.toggle('sel', on); t.setAttribute('aria-checked', on ? 'true' : 'false'); });
+    dock.hidden = !order.length;
+    document.getElementById('ibN').textContent = order.length + ' ticked';
+  }
+  function toggle(t) { var id = t.dataset.id, k = order.indexOf(id); if (k >= 0) order.splice(k, 1); else order.push(id); sync(); }
+
+  grid.addEventListener('click', function (e) {
+    var t = e.target.closest('.ib-tile'); if (!t) return;
+    if (e.target.closest('.ib-zoom')) { e.stopPropagation(); view(t); return; }
+    toggle(t);
+  });
+  grid.addEventListener('dblclick', function (e) { var t = e.target.closest('.ib-tile'); if (t) { toggle(t); view(t); } });
+  grid.addEventListener('keydown', function (e) { var t = e.target.closest('.ib-tile'); if (t && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); toggle(t); } });
+
+  function view(t) {
+    var vis = tiles().filter(function (x) { return !x.hidden; });
+    var items = vis.map(function (x) { return x.dataset.kind === 'video' ? { src: '/gallery/' + x.dataset.id + '/raw', kind: 'video' } : { src: '/gallery/' + x.dataset.id + '/raw', thumb: '/gallery/' + x.dataset.id + '/raw?w=640' }; });
+    openLightbox(items, vis.indexOf(t));
+  }
+
+  // Filter by source.
+  document.querySelectorAll('.ib-chip').forEach(function (c) {
+    c.addEventListener('click', function () {
+      document.querySelectorAll('.ib-chip').forEach(function (x) { x.classList.toggle('on', x === c); });
+      tiles().forEach(function (t) { t.hidden = !!c.dataset.src && t.dataset.src !== c.dataset.src; });
+    });
+  });
+  var all = document.getElementById('ibAll');
+  if (all) all.addEventListener('click', function () {
+    var vis = tiles().filter(function (t) { return !t.hidden; }).map(function (t) { return t.dataset.id; });
+    var allOn = vis.every(function (id) { return order.indexOf(id) >= 0; });
+    order = allOn ? order.filter(function (id) { return vis.indexOf(id) < 0; }) : order.concat(vis.filter(function (id) { return order.indexOf(id) < 0; }));
+    sync();
+  });
+
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d; }); });
+  }
+  function done(d) {
+    var gone = order.slice();
+    gone.forEach(function (id) { var t = grid.querySelector('.ib-tile[data-id="' + id + '"]'); if (t) t.remove(); });
+    order = []; sync();
+    if (d.href) { window.location.href = d.href; return; }
+    showToast(d.message || 'Done');
+    var left = tiles().length;
+    var cnt = page.querySelector('.ib-count'); if (cnt) cnt.textContent = left + ' new';
+    if (!left) window.location.reload();
+  }
+  function fail(e) { showToast(e.message, 'error', 3600); }
+
+  // Pick one entry from a searchable list (stories or folders).
+  function chooser(title, opts, onPick) {
+    var bd = document.createElement('div');
+    bd.className = 'dialog-backdrop';
+    bd.innerHTML = '<div class="dialog-card" role="dialog" aria-modal="true"><h3></h3><div class="chooser"></div><div class="dialog-actions"><button type="button" class="dialog-cancel">Cancel</button></div></div>';
+    bd.querySelector('h3').textContent = title;
+    var list = bd.querySelector('.chooser');
+    opts.forEach(function (o) { var b = document.createElement('button'); b.type = 'button'; b.className = 'chooser-opt'; b.dataset.id = o.id; b.textContent = o.name; list.appendChild(b); });
+    document.body.appendChild(bd);
+    if (typeof addChooserSearch === 'function') addChooserSearch(bd, 'Search');
+    var close = function () { bd.remove(); };
+    bd.addEventListener('click', close);
+    bd.querySelector('.dialog-card').addEventListener('click', function (e) { e.stopPropagation(); });
+    bd.querySelector('.dialog-cancel').addEventListener('click', close);
+    list.addEventListener('click', function (e) { var b = e.target.closest('.chooser-opt'); if (!b) return; close(); onPick(b.dataset.id); });
+  }
+
+  function makeStory() {
+    var bd = document.createElement('div');
+    bd.className = 'dialog-backdrop';
+    bd.innerHTML = '<div class="dialog-card ib-make" role="dialog" aria-modal="true"><h3>New story from ' + order.length + (order.length === 1 ? ' item' : ' items') + '</h3>' +
+      '<label class="field-label" for="ibTitle">Title</label><input class="input serif" id="ibTitle" value="Untitled story">' +
+      '<div class="ib-two"><div><label class="field-label" for="ibFolder">Folder</label><select class="input" id="ibFolder"><option value="">No folder</option></select></div>' +
+      '<div><label class="field-label" for="ibOrder">Order</label><select class="input" id="ibOrder"><option value="ticked">As ticked</option><option value="oldest">Oldest saved first</option><option value="newest">Newest saved first</option></select></div></div>' +
+      '<p class="ib-note">The first photo becomes the cover; you can change it in the editor.</p>' +
+      '<div class="dialog-actions"><button type="button" class="dialog-cancel">Cancel</button><button type="button" class="dialog-confirm accent">Create story</button></div></div>';
+    var sel = bd.querySelector('#ibFolder');
+    folders.forEach(function (f) { var o = document.createElement('option'); o.value = f.id; o.textContent = f.name; sel.appendChild(o); });
+    document.body.appendChild(bd);
+    var close = function () { bd.remove(); };
+    bd.addEventListener('click', close);
+    bd.querySelector('.dialog-card').addEventListener('click', function (e) { e.stopPropagation(); });
+    bd.querySelector('.dialog-cancel').addEventListener('click', close);
+    setTimeout(function () { var i = bd.querySelector('#ibTitle'); i.focus(); i.select(); }, 30);
+    bd.querySelector('.dialog-confirm').addEventListener('click', function () {
+      var btn = this; btn.disabled = true;
+      post('/inbox/make-story', { ids: order, title: bd.querySelector('#ibTitle').value, folder_id: sel.value || null, order: bd.querySelector('#ibOrder').value })
+        .then(function (d) { close(); done(d); }, function (e) { btn.disabled = false; fail(e); });
+    });
+  }
+
+  dock.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b) return;
+    var act = b.dataset.act;
+    if (act === 'clear') { order = []; sync(); return; }
+    if (act === 'make') return makeStory();
+    if (act === 'add') {
+      if (!stories.length) { showToast('You have no stories yet — use Make a story', 'error'); return; }
+      return chooser('Add ' + order.length + ' to which story?', stories.map(function (s) { return { id: s.id, name: s.title }; }), function (id) { post('/inbox/add-to-story', { ids: order, book_id: id }).then(done, fail); });
+    }
+    if (act === 'file') return chooser('Move ' + order.length + ' to…', folders.map(function (f) { return { id: f.id, name: f.name }; }), function (id) { post('/inbox/file', { ids: order, folder_id: id }).then(done, fail); });
+    if (act === 'keep') return post('/inbox/file', { ids: order, folder_id: null }).then(done, fail);
+    if (act === 'delete') return openDialog({ title: 'Delete ' + order.length + (order.length === 1 ? ' item' : ' items') + '?', body: 'They go to Recently deleted, where you can restore them for 30 days.', confirmLabel: 'Delete', danger: true, onConfirm: function () { post('/inbox/delete', { ids: order }).then(done, fail); } });
+  });
+});
+</script>
+<%- include('partials/foot') %>

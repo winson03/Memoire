@@ -1,0 +1,44 @@
+<%- include('partials/head', { title: 'Recently deleted' }) %>
+<div class="shell">
+  <%- include('partials/sidebar') %>
+  <main class="main">
+    <%- include('partials/topbar', { pageTitle: 'Recently deleted', searchAction: '/library' }) %>
+    <div class="content">
+      <div class="page trash-page">
+        <div class="tr-head">
+          <p class="tr-lede">Anything you delete waits here for <%= keepDays %> days, then goes for good. Restore puts it back where it was.</p>
+          <% if (items.length) { %>
+            <button type="button" class="btn-danger-soft tr-empty" data-confirm
+                    data-title="Empty Recently deleted?"
+                    data-body="<%= items.length %> <%= items.length === 1 ? 'item' : 'items' %> will be deleted for good. This can’t be undone."
+                    data-action="/trash/empty">Empty now</button>
+          <% } %>
+        </div>
+        <% if (!items.length) { %>
+          <div class="empty"><div class="et">Nothing here</div><div class="eh">Stories and photos you delete show up here for <%= keepDays %> days.</div></div>
+        <% } else { %>
+          <ul class="tr-list">
+            <% items.forEach(function(t){ %>
+              <li class="tr-item">
+                <span class="tr-thumb"><% if (t.thumb_key) { %><img src="/trash/<%= t.id %>/thumb" alt="" loading="lazy" onerror="this.remove()"><% } %><span class="tr-kind"><%= t.kind === 'story' ? 'Story' : (t.thumb_kind === 'video' ? 'Video' : 'Photo') %></span></span>
+                <span class="tr-body">
+                  <b><%= t.title %></b>
+                  <small><%= t.subtitle %> · deleted <%= t.days === 0 ? 'today' : (t.days === 1 ? 'yesterday' : t.days + ' days ago') %></small>
+                  <span class="tr-left <%= t.left <= 3 ? 'soon' : '' %>"><%= t.left %> <%= t.left === 1 ? 'day' : 'days' %> left</span>
+                </span>
+                <span class="tr-acts">
+                  <form action="/trash/<%= t.id %>/restore" method="post"><button type="submit" class="btn btn-accent">Restore</button></form>
+                  <button type="button" class="btn-ghost tr-del" data-confirm
+                          data-title="Delete for good?"
+                          data-body="“<%= t.title %>” will be removed for good. This can’t be undone."
+                          data-action="/trash/<%= t.id %>/delete">Delete now</button>
+                </span>
+              </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </div>
+    </div>
+  </main>
+</div>
+<%- include('partials/foot') %>

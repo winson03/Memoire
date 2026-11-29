@@ -5,6 +5,8 @@ const multer = require('multer');
 const router = express.Router();
 const { ensureAuth, ensureAdmin } = require('../middleware/auth');
 const { Users, Books, Folders, Collections, Favourites, Notifications, Media, Gallery } = require('../lib/queries');
+const reading = require('../lib/reading');
+const trash = require('../lib/trash');
 const { greeting, firstName, storageStats, coverImageId } = require('../lib/view-helpers');
 const { learnSizes } = require('../lib/media-sizes');
 const { themeGradient } = require('../lib/themes');
@@ -97,7 +99,9 @@ router.get('/dashboard', (req, res) => {
   const hot = filt(Books.listPublished(), q)
     .sort((a, b) => (b.views || 0) - (a.views || 0))
     .slice(0, 5);
+  const continueReading = q ? [] : reading.continueReading(u);
   res.render('dashboard', {
+    continueReading,
     greeting: greeting(),
     firstName: firstName(u.name),
     libCount: mine.length,
@@ -378,17 +382,14 @@ router.post('/library/bulk-delete', (req, res) => {
   let deleted = 0;
   ids(body.stories).forEach((id) => {
     const book = Books.findById(id);
-    if (!book || book.user_id !== req.user.id) return;
-    [book, ...Books.listEndings(book.id)]
-      .forEach((b) => Media.listForBook(b.id).forEach((m) => storage.remove(m.telegram_file_id)));
-    Books.remove(book.id);
+    if (!book || book.user_id !== req.user.id || book.parent_book_id) return;
+    trash.trashStory(book);
     deleted += 1;
   });
   ids(body.photos).forEach((id) => {
     const img = Gallery.findById(id);
     if (!img || img.user_id !== req.user.id) return;
-    storage.remove(img.telegram_file_id);
-    Gallery.remove(img.id);
+    trash.trashPhoto(img);
     deleted += 1;
   });
   res.json({ ok: true, deleted });
@@ -680,10 +681,7 @@ router.post('/admin/stories/:id/status', ensureAdmin, (req, res) => {
 router.post('/admin/stories/:id/delete', ensureAdmin, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const book = Books.findById(id);
-  if (book) {
-    Media.listForBook(id).forEach((m) => storage.remove(m.telegram_file_id));
-    Books.remove(id);
-  }
+  if (book && !book.parent_book_id) trash.trashStory(book); // the owner can restore it
   res.redirect(req.get('Referer') || '/admin');
 });
 

@@ -11,6 +11,7 @@ const archiver = require('archiver');
 const router = express.Router();
 const { ensureAuth } = require('../middleware/auth');
 const { Gallery, Collections, Folders, Notifications } = require('../lib/queries');
+const trash = require('../lib/trash');
 const { FOLDER_PALETTE } = require('../lib/themes');
 const storage = require('../lib/storage');
 
@@ -129,8 +130,7 @@ router.post('/bulk-delete', (req, res) => {
   ids.forEach((id) => {
     const img = Gallery.findById(id);
     if (img && img.user_id === req.user.id) {
-      storage.remove(img.telegram_file_id);
-      Gallery.remove(img.id);
+      trash.trashPhoto(img);
       deleted.push(id);
     }
   });
@@ -297,8 +297,7 @@ router.get('/:id/raw', async (req, res) => {
 router.post('/:id/delete', (req, res) => {
   const img = Gallery.findById(parseInt(req.params.id, 10));
   if (img && img.user_id === req.user.id) {
-    storage.remove(img.telegram_file_id);
-    Gallery.remove(img.id);
+    trash.trashPhoto(img);
   }
   res.json({ ok: true });
 });

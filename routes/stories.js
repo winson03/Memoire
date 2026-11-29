@@ -7,6 +7,7 @@ const os = require('os');
 const router = express.Router();
 const { ensureAuth } = require('../middleware/auth');
 const { Books, Folders, Media, Favourites, Notifications } = require('../lib/queries');
+const trash = require('../lib/trash');
 const db = require('../lib/db');
 const { THEME_KEYS } = require('../lib/themes');
 const storage = require('../lib/storage');
@@ -131,6 +132,11 @@ router.get('/reader/:id', (req, res) => {
     openEndingId: (!wanted && progress && progress.part !== 'story') ? progress.part : (openEnding ? openEnding.id : null),
     progress, bookmarks, facts, upNext,
   });
+});
+
+// Every photo you bookmarked in the reader, grouped by story.
+router.get('/bookmarks', (req, res) => {
+  res.render('bookmarks', { groups: require('../lib/reading').bookmarks(req.user) });
 });
 
 // Remember where this reader is in a story (the photo they last opened).
@@ -553,11 +559,9 @@ router.post('/stories/:id', (req, res) => {
 router.post('/stories/:id/delete', (req, res) => {
   const book = Books.findById(parseInt(req.params.id, 10));
   if (!ownerOnly(book, req)) return res.status(403).send('Forbidden');
-  // Remove the stored files from disk before the rows cascade away — including
-  // those of any alternate endings, which the DB cascade deletes with the parent.
-  [book, ...Books.listEndings(book.id)]
-    .forEach((b) => Media.listForBook(b.id).forEach((m) => storage.remove(m.telegram_file_id)));
-  Books.remove(book.id);
+  // Goes to Recently deleted (with its endings); files stay for 30 days.
+  trash.trashStory(book);
+  req.flash('info', `“${book.title}” moved to Recently deleted. You can restore it for 30 days.`);
   res.redirect(req.body.redirect || '/dashboard');
 });
 
@@ -833,10 +837,7 @@ router.post('/stories/:id/media/:mediaId/delete', (req, res) => {
   const book = Books.findById(parseInt(req.params.id, 10));
   if (!ownerOnly(book, req)) return res.status(403).json({ error: 'forbidden' });
   const media = Media.findById(parseInt(req.params.mediaId, 10));
-  if (media && media.book_id === book.id) {
-    storage.remove(media.telegram_file_id);
-    Media.remove(media.id);
-  }
+  if (media && media.book_id === book.id) trash.trashMedia(media, req.user.id);
   res.json({ ok: true });
 });
 
@@ -851,8 +852,7 @@ router.post('/stories/:id/media/bulk-delete', (req, res) => {
   ids.forEach((mediaId) => {
     const media = Media.findById(mediaId);
     if (!media || media.book_id !== book.id) return;
-    storage.remove(media.telegram_file_id);
-    Media.remove(media.id);
+    trash.trashMedia(media, req.user.id);
     removed += 1;
   });
   res.json({ ok: true, removed });

@@ -1,0 +1,52 @@
+<%- include('partials/head', { title: 'Bookmarks' }) %>
+<div class="shell">
+  <%- include('partials/sidebar') %>
+  <main class="main">
+    <%- include('partials/topbar', { pageTitle: 'Bookmarks', searchAction: '/library' }) %>
+    <div class="content">
+      <div class="page bm-page">
+        <p class="bm-lede">Every photo you starred with ☆ Bookmark in the reader. Tap one to open its story right at that photo.</p>
+        <% if (!groups.length) { %>
+          <div class="empty"><div class="et">No bookmarks yet</div><div class="eh">Open a story, press ▶ Start reading, then ☆ Bookmark on any photo.</div></div>
+        <% } %>
+        <% groups.forEach(function(g){ %>
+          <section class="bm-group">
+            <div class="bm-head">
+              <a href="/reader/<%= g.book.id %>" class="bm-title"><span class="bm-cover" style="background: <%= coverBackground(g.book) %>;"></span><%= g.book.title %></a>
+              <span class="bm-count"><%= g.items.length %></span>
+            </div>
+            <div class="bm-grid">
+              <% g.items.forEach(function(it){ %>
+                <div class="bm-tile" data-media="<%= it.mediaId %>">
+                  <a href="<%= it.href %>" aria-label="Open at this photo">
+                    <% if (it.kind === 'video') { %><img src="/media/<%= it.mediaId %>?w=640" alt="" loading="lazy" onerror="this.remove()"><span class="bm-vid">▶</span>
+                    <% } else { %><img src="/media/<%= it.mediaId %>?w=640" alt="" loading="lazy"><% } %>
+                    <% if (it.ending) { %><span class="bm-end"><%= it.ending %></span><% } %>
+                  </a>
+                  <button type="button" class="bm-remove" data-unmark="<%= it.mediaId %>" title="Remove bookmark" aria-label="Remove bookmark">★</button>
+                </div>
+              <% }) %>
+            </div>
+          </section>
+        <% }) %>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+window.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('[data-unmark]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      fetch('/media/' + b.dataset.unmark + '/bookmark', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.bookmarked) return;
+        var tile = b.closest('.bm-tile'), group = b.closest('.bm-group');
+        tile.remove();
+        var n = group.querySelectorAll('.bm-tile').length;
+        if (!n) group.remove(); else group.querySelector('.bm-count').textContent = n;
+        showToast('Bookmark removed');
+      });
+    });
+  });
+});
+</script>
+<%- include('partials/foot') %>

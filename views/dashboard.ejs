@@ -21,6 +21,24 @@
           </div>
         </div>
 
+        <% if (continueReading.length) { %>
+          <div class="row-between">
+            <h2 class="h2">Continue reading</h2>
+            <a href="/bookmarks" class="btn-link-accent">Bookmarks →</a>
+          </div>
+          <div class="cover-grid cr-shelf" style="margin-bottom:44px;">
+            <% continueReading.forEach(function(c){ %>
+              <a class="cr-card" href="/reader/<%= c.book.id %>">
+                <span class="cover-spine cr-cover <%= coverIsImage(c.book) ? 'has-image' : '' %>" style="background: <%= coverBackground(c.book) %>;">
+                  <span class="cover-title"><%= c.book.title %></span>
+                  <span class="cr-prog"><i style="width: <%= c.pct %>%"></i></span>
+                </span>
+                <span class="cr-label"><%= c.label %></span>
+              </a>
+            <% }) %>
+          </div>
+        <% } %>
+
         <div class="row-between">
           <h2 class="h2">Your library</h2>
           <a href="/library" class="btn-link-accent">See all →</a>
