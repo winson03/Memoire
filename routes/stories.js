@@ -80,7 +80,8 @@ router.get('/reader/:id', (req, res) => {
     const j = Math.floor(Math.random() * (i + 1));
     [moreCandidates[i], moreCandidates[j]] = [moreCandidates[j], moreCandidates[i]];
   }
-  const moreByAuthor = moreCandidates.slice(0, 3);
+  // Up to 12; the page shows as many as fit one full row on the screen.
+  const moreByAuthor = moreCandidates.slice(0, 12);
   const faved = Favourites.idsForUser(req.user.id).includes(book.id);
 
   // Where this reader got to (a media row of the story or one of its endings).

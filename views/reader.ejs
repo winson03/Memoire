@@ -216,7 +216,7 @@
           <% if (moreByAuthor.length) { %>
             <div class="more-from">
               <h3 class="h3" style="margin-bottom:20px;">More from <%= openBook.author %></h3>
-              <div class="cover-grid xs">
+              <div class="cover-grid xs" id="moreFrom">
                 <% moreByAuthor.forEach(function(book){ %>
                   <%- include('partials/cover-card', { book: book, opts: { showFav: false, foot: 'none', titleSize: 18, hideAuthor: true } }) %>
                 <% }) %>

@@ -2779,6 +2779,19 @@ function initReadingPage() {
     }).observe(head);
   }
 
+  // "More from …": show exactly one full row for this screen width.
+  const more = document.getElementById('moreFrom');
+  if (more) {
+    const fitRow = () => {
+      const cards = [...more.children];
+      cards.forEach((c) => { c.hidden = false; });
+      const per = getComputedStyle(more).gridTemplateColumns.split(' ').filter(Boolean).length || cards.length;
+      cards.forEach((c, i) => { c.hidden = i >= per; });
+    };
+    fitRow();
+    window.addEventListener('resize', fitRow);
+  }
+
   // Menus (⤓ and ⋯): close when clicking elsewhere.
   document.addEventListener('click', (e) => {
     document.querySelectorAll('.rd-menu[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });

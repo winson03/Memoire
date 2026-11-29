@@ -1305,3 +1305,4 @@ li[data-status="error"] .imp-state { color: #b24a32; }
   .lb-choice-opts button { width: 150px; height: 120px; }
 }
 @media (prefers-reduced-motion: reduce) { .rd-mini, .lightbox-progress i { transition: none; } }
+#moreFrom > [hidden] { display: none; }
