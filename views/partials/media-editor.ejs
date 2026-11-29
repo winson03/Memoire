@@ -11,10 +11,12 @@
   var _lazy = typeof lazy === 'undefined' ? false : lazy;
   var _moves = typeof moveTargets === 'undefined' ? [] : moveTargets;
   var _target = typeof endingTarget === 'undefined' ? '' : endingTarget;
+  var _headExtra = typeof headExtra === 'undefined' ? '' : headExtra;
+  var _headIcon = typeof headIcon === 'undefined' ? false : headIcon;
 %>
 <div class="media-section" data-media-section <% if (_primary) { %>data-primary="1"<% } %> <% if (_target) { %>data-ending-target="<%= _target %>"<% } %>>
   <div class="media-head">
-    <div class="t"><%= heading %> <span class="upload-progress" data-upload-progress hidden></span></div>
+    <div class="t"><% if (_headIcon) { %><span class="ed-letter ed-letter-story" aria-hidden="true">≡</span><% } %><%= heading %> <%- _headExtra %> <span class="upload-progress" data-upload-progress hidden></span></div>
     <div class="media-head-actions">
       <button type="button" class="btn btn-soft media-btn" data-select-media>Select</button>
       <button type="button" class="btn btn-soft media-btn" data-add-folder>+ Add folder</button>

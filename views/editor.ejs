@@ -17,7 +17,6 @@
         %>
         <section class="glass ed-strip">
           <div class="ed-cover">
-              <div class="label-up">Cover</div>
               <div class="cover-spine <%= coverIsImage(book) ? 'has-image' : '' %>" id="coverPreview" data-cover-url="<%= (book.cover_mode === 'upload' && book.cover_media_id) ? ('/media/' + book.cover_media_id) : '' %>" style="background: <%= coverBackground(book) %>;">
                 <span class="cover-series" id="coverSeries"><%= book.series || '' %></span>
                 <div>
@@ -26,6 +25,14 @@
                 </div>
               </div>
 
+          </div>
+
+          <div class="ed-fields">
+            <input id="titleInput" class="input serif ed-title" name="title" value="<%= book.title %>" aria-label="Title" placeholder="Story title" required>
+            <textarea id="blurbInput" class="input ed-blurb" name="blurb" rows="2" aria-label="Description" placeholder="A line or two about this story"><%= book.blurb || '' %></textarea>
+            <div class="ed-two">
+              <div class="ed-cover-opts">
+                <div class="label-up">Cover</div>
               <!-- Cover source: upload your own / colour theme / first photo -->
               <div class="cover-modes" id="coverModes">
                 <% var cm = book.cover_mode || 'theme'; %>
@@ -55,21 +62,17 @@
               <div class="cover-panel" data-cover-panel="first" <%= cm === 'first' ? '' : 'hidden' %>>
                 <div class="cover-hint">Uses your first uploaded photo as the cover.</div>
               </div>
-            
-          </div>
-
-          <div class="ed-fields">
-            <label class="field-label" for="titleInput">Title</label>
-            <input id="titleInput" class="input serif" name="title" value="<%= book.title %>" required>
-            <label class="field-label" for="blurbInput">Description</label>
-            <textarea id="blurbInput" class="input" name="blurb" rows="3"><%= book.blurb || '' %></textarea>
-            <label class="field-label" for="folderSelect">Folder</label>
-            <select id="folderSelect" name="folder_id" class="pseudo-select" style="width:100%;cursor:pointer;">
-              <option value="">No folder</option>
-              <% folders.forEach(function(f){ %>
-                <option value="<%= f.id %>" <%= book.folder_id === f.id ? 'selected' : '' %>><%= f.name %></option>
-              <% }) %>
-            </select>
+              </div>
+              <div>
+                <label class="label-up" for="folderSelect">Folder</label>
+                <select id="folderSelect" name="folder_id" class="pseudo-select" style="width:100%;cursor:pointer;">
+                  <option value="">No folder</option>
+                  <% folders.forEach(function(f){ %>
+                    <option value="<%= f.id %>" <%= book.folder_id === f.id ? 'selected' : '' %>><%= f.name %></option>
+                  <% }) %>
+                </select>
+              </div>
+            </div>
             <input type="hidden" name="series" id="seriesInput" value="<%= book.series || '' %>">
           </div>
 
@@ -228,9 +231,10 @@
               myEndings.map(function (e, i) { return { to: e.id, label: 'Move to “' + endingLabel(e, i) + '”' }; }));
           %>
           <section class="glass panel ed-story">
-            <div class="ed-story-tag"><span class="ed-letter ed-letter-story" aria-hidden="true">≡</span><span>The story</span><span class="ed-pill">Everyone reads this</span></div>
             <%- include('partials/media-editor', {
-              mediaBook: book, media: photos, heading: 'Photos & films', primary: true, gridId: 'mediaGrid',
+              mediaBook: book, media: photos, heading: 'The story', primary: true, gridId: 'mediaGrid',
+              headExtra: '<span class="ed-pill">Everyone reads this · ' + photos.length + (photos.length === 1 ? ' item' : ' items') + '</span>',
+              headIcon: true,
               moveTargets: storyMoves, endingTarget: 'story',
               hint: 'Drag a folder of images here to upload them all, sorted by file name. Pick a number on each tile to set its order. Hover a photo and click <b>✂ Cut here</b> to turn it and everything after it into a new ending, or use <b>Select</b> to tick photos and make them an ending.',
             }) %>
