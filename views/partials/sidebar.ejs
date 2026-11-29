@@ -1,7 +1,14 @@
 <%
   var p = path || '';
   function isActive(key) {
-    if (key === 'dashboard') return p.startsWith('/dashboard') || p.startsWith('/reader') || p.startsWith('/editor');
+    // Reading or editing a story belongs to where that story lives: your own
+    // stories are in Your library; someone else's (published) ones in Discover.
+    var storyPage = p.startsWith('/reader') || p.startsWith('/editor');
+    var storyBook = typeof openBook !== 'undefined' ? openBook : (typeof book !== 'undefined' ? book : null);
+    var mine = storyBook && typeof currentUser !== 'undefined' && currentUser && storyBook.user_id === currentUser.id;
+    if (storyPage && key === 'library') return !storyBook || mine;
+    if (storyPage && key === 'discover') return !!storyBook && !mine;
+    if (key === 'dashboard') return p.startsWith('/dashboard');
     if (key === 'admin') return p === '/admin'; // not /admin/users
     return p.startsWith('/' + key);
   }
