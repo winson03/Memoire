@@ -670,6 +670,18 @@ const UploadQueue = (() => {
   };
 })();
 
+// ── Sidebar: foldable groups (Tools, Account, Admin) remember open/shut ─────
+// A group holding the page you're on always stays open.
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('details[data-nav-group]').forEach((d) => {
+    const key = 'navGroup:' + d.dataset.navGroup;
+    if (!d.hasAttribute('data-active')) {
+      try { d.open = localStorage.getItem(key) === 'open'; } catch (_) { /* private mode */ }
+    }
+    d.addEventListener('toggle', () => { try { localStorage.setItem(key, d.open ? 'open' : 'shut'); } catch (_) { /* ignore */ } });
+  });
+});
+
 // ── Wire up the page ─────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
 

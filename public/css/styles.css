@@ -1445,3 +1445,12 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .up-acts a { font-weight: 700; font-size: 12.5px; color: #A9542E; text-decoration: none; }
 .up-acts button { border: 0; background: rgba(58,50,42,0.07); border-radius: 7px; width: 24px; height: 24px; cursor: pointer; color: rgba(58,50,42,0.6); }
 @media (max-width: 640px) { .up-tray { left: 10px; right: 10px; width: auto; bottom: 10px; } }
+/* Sidebar groups that fold (Tools, Account, Admin) */
+.nav-group { display: flex; flex-direction: column; }
+.nav-group > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; border-radius: 8px; }
+.nav-group > summary::-webkit-details-marker { display: none; }
+.nav-group > summary:hover { color: rgba(58,50,42,0.6); }
+.nav-group > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nav-chev { width: 7px; height: 7px; margin-right: 4px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; font-size: 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s; }
+.nav-group:not([open]) .nav-chev { transform: rotate(-45deg); }
+.nav-group > summary { padding-right: 12px; }
