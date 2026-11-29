@@ -247,6 +247,10 @@
               <span class="ed-pill"><%= myEndings.length %> <%= myEndings.length === 1 ? 'ending' : 'endings' %></span>
               <span class="ed-endings-hint">Readers finish the story, then pick one of these tabs. Drag photos between columns to move them.</span>
             </div>
+            <label class="ed-prompt">
+              <span class="label-up">Ending question <span style="text-transform:none;letter-spacing:0;font-weight:500">· shown to readers above the endings (optional)</span></span>
+              <input class="input" name="ending_prompt" maxlength="140" value="<%= book.ending_prompt || '' %>" placeholder="e.g. What happens to the keeper?">
+            </label>
             <div class="ed-scroll">
               <div class="ed-inner" style="--cols: <%= cols %>;">
                 <div class="ed-fork" aria-hidden="true">

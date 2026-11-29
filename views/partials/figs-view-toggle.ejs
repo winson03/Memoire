@@ -1,6 +1,14 @@
 <% /* List / grid layout switch for a story's galleries. Exactly one of these
-      renders per page — it drives every .reader-figs on it. */ %>
+      renders per page — it drives every .reader-figs on it. In grid view the
+      "Per row" choice sets how many photos sit in a row: 5–10 on a computer,
+      2–5 on a phone (the script shows the right set and remembers each). */ %>
 <div class="figs-view-row">
+  <div class="figs-cols" id="figsCols" hidden>
+    <span>Per row</span>
+    <div class="figs-view" role="group" aria-label="Photos per row">
+      <% [2,3,4,5,6,7,8,9,10].forEach(function(n){ %><button type="button" data-cols="<%= n %>" aria-label="<%= n %> per row"><%= n %></button><% }) %>
+    </div>
+  </div>
   <div class="figs-view" id="figsView" role="group" aria-label="Photo layout">
     <button type="button" data-view="list" title="List view" aria-label="List view">☰</button>
     <button type="button" data-view="grid" title="Grid view" aria-label="Grid view">▦</button>

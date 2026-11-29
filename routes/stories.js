@@ -83,11 +83,77 @@ router.get('/reader/:id', (req, res) => {
   const moreByAuthor = moreCandidates.slice(0, 3);
   const faved = Favourites.idsForUser(req.user.id).includes(book.id);
 
+  // Where this reader got to (a media row of the story or one of its endings).
+  const family = [{ id: book.id, photos }, ...endingTabs];
+  const prog = db.prepare('SELECT media_id FROM reading_progress WHERE user_id = ? AND book_id = ?').get(req.user.id, book.id);
+  let progress = null;
+  if (prog) {
+    family.some((part) => {
+      const at = part.photos.findIndex((m) => m.id === prog.media_id);
+      if (at < 0) return false;
+      progress = { mediaId: prog.media_id, index: at, part: part.id === book.id ? 'story' : part.id, label: part.id === book.id ? null : part.label };
+      return true;
+    });
+  }
+  // This reader's bookmarked photos in the story and its endings.
+  const allIds = family.flatMap((part) => part.photos.map((m) => m.id));
+  const bookmarks = allIds.length
+    ? db.prepare(`SELECT media_id FROM media_bookmarks WHERE user_id = ? AND media_id IN (${allIds.map(() => '?').join(',')})`).all(req.user.id, ...allIds).map((r) => r.media_id)
+    : [];
+  // Story facts: photos, films, endings and a rough reading time (a few
+  // seconds a photo, longer for a film), for the story plus its first ending.
+  const countKind = (list, k) => list.filter((m) => m.kind === k).length;
+  const allMedia = family.flatMap((part) => part.photos);
+  const readPart = photos.concat(endingTabs[0] ? endingTabs[0].photos : []);
+  const facts = {
+    photos: countKind(photos, 'photo'),
+    films: countKind(allMedia, 'video'),
+    endings: endingTabs.length,
+    minutes: Math.max(1, Math.round((countKind(readPart, 'photo') * 4 + countKind(readPart, 'video') * 25) / 60)),
+  };
+  // Up next: the following story in the same folder (by date added) that this
+  // reader may open.
+  let upNext = null;
+  if (book.folder_id) {
+    const sib = Books.listByFolder(book.folder_id).filter((b) => b.user_id === book.user_id && (b.status === 'published' || ownerOnly(b, req)));
+    const k = sib.findIndex((b) => b.id === book.id);
+    if (k >= 0 && sib[k + 1]) {
+      const nb = sib[k + 1];
+      upNext = { book: nb, photos: Media.listForBook(nb.id).length, endings: Books.listEndings(nb.id).length };
+    }
+  }
+
   res.render('reader', {
     openBook: book, photos, moreByAuthor, faved, isOwner: ownerOnly(book, req),
     blocks: parseBlocks(book.content), endingTabs,
-    openEndingId: openEnding ? openEnding.id : null,
+    // No ending asked for in the link: open the one this reader was last in.
+    openEndingId: (!wanted && progress && progress.part !== 'story') ? progress.part : (openEnding ? openEnding.id : null),
+    progress, bookmarks, facts, upNext,
   });
+});
+
+// Remember where this reader is in a story (the photo they last opened).
+router.post('/reader/:id/progress', (req, res) => {
+  const book = Books.findById(parseInt(req.params.id, 10));
+  if (!book || book.parent_book_id || (book.status !== 'published' && !ownerOnly(book, req))) return res.status(404).json({ error: 'not found' });
+  const m = Media.findById(parseInt(req.body && req.body.media_id, 10));
+  const owner = m && Books.findById(m.book_id);
+  if (!m || !owner || (owner.id !== book.id && owner.parent_book_id !== book.id)) return res.status(400).json({ error: 'not in this story' });
+  db.prepare(`INSERT INTO reading_progress (user_id, book_id, media_id, updated_at) VALUES (?, ?, ?, datetime('now'))
+    ON CONFLICT(user_id, book_id) DO UPDATE SET media_id = excluded.media_id, updated_at = excluded.updated_at`).run(req.user.id, book.id, m.id);
+  res.json({ ok: true });
+});
+
+// Bookmark / un-bookmark a photo you can read.
+router.post('/media/:id/bookmark', (req, res) => {
+  const m = Media.findById(parseInt(req.params.id, 10));
+  let book = m && Books.findById(m.book_id);
+  const top = book && book.parent_book_id ? Books.findById(book.parent_book_id) : book;
+  if (!m || !top || (top.status !== 'published' && !ownerOnly(top, req))) return res.status(404).json({ error: 'not found' });
+  const had = db.prepare('SELECT 1 FROM media_bookmarks WHERE user_id = ? AND media_id = ?').get(req.user.id, m.id);
+  if (had) db.prepare('DELETE FROM media_bookmarks WHERE user_id = ? AND media_id = ?').run(req.user.id, m.id);
+  else db.prepare('INSERT INTO media_bookmarks (user_id, media_id) VALUES (?, ?)').run(req.user.id, m.id);
+  res.json({ ok: true, bookmarked: !had });
 });
 
 // ── Download a story as a zip (folder): its images in order + a text file ──────
@@ -99,6 +165,10 @@ router.get('/stories/:id/download', async (req, res) => {
 
   const photos = Media.listForBook(book.id).filter((m) => m.telegram_file_id);
   const safe = (book.title || 'story').replace(/[^\w\- ]+/g, '').trim().slice(0, 80) || 'story';
+  // ?all=1 on a story with endings: the story's photos, then one folder per ending.
+  const endingParts = req.query.all === '1' && !book.parent_book_id
+    ? Books.endingTabs(book).map((t) => ({ label: t.label, media: Media.listForBook(t.id).filter((m) => m.telegram_file_id) }))
+    : [];
 
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safe)}.zip"`);
@@ -120,6 +190,18 @@ router.get('/stories/:id/download', async (req, res) => {
       archive.append(buf, { name: `${String(i + 1).padStart(3, '0')}-${base}` });
     } catch (e) {
       console.error('[story download] image', m.id, e.message);
+    }
+  }
+  for (let k = 0; k < endingParts.length; k++) {
+    const dir = `Ending ${k + 1} - ${(endingParts[k].label || '').replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'ending'}`;
+    for (let i = 0; i < endingParts[k].media.length; i++) {
+      const m = endingParts[k].media[i];
+      try {
+        const buf = await storage.fetchBuffer(m.telegram_file_id);
+        archive.append(buf, { name: `${dir}/${String(i + 1).padStart(3, '0')}-${m.file_name || `image-${i + 1}.jpg`}` });
+      } catch (e) {
+        console.error('[story download] ending image', m.id, e.message);
+      }
     }
   }
 
@@ -416,6 +498,11 @@ router.post('/stories/:id', (req, res) => {
       return res.redirect('/reader/' + book.id);
     }
     if (req.body.ending_label !== undefined) Books.setEndingLabel(book.id, req.body.ending_label);
+  }
+
+  // The question shown to readers above this story's endings.
+  if (!book.parent_book_id && req.body.ending_prompt !== undefined) {
+    db.prepare('UPDATE books SET ending_prompt = ? WHERE id = ?').run(String(req.body.ending_prompt).trim().slice(0, 140) || null, book.id);
   }
 
   // Names typed into the editor's inline ending cards. Each card posts its id

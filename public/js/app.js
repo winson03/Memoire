@@ -231,8 +231,13 @@ function lightboxSrc(src) {
 
 // Full-screen image viewer. `items` is an array of { src, caption }; the
 // viewer opens at `index` and can slide between images (buttons, arrow keys,
-// swipe).
-function openLightbox(items, index, onClose) {
+// swipe). `opts` (optional, used by the reading page): toolbarHtml (extra
+// buttons in a top bar), progress (show a thin progress line), onShow(i, item)
+// after each image shows, and onEnd() — called when stepping forward past the
+// last image; return true to take over instead of wrapping to the first.
+// Returns a small handle: { el, go, close, index }.
+function openLightbox(items, index, onClose, opts) {
+  opts = opts || {};
   if (!Array.isArray(items)) items = [{ src: items, caption: arguments[1] || '' }]; // legacy single-arg
   let i = Math.max(0, Math.min(index || 0, items.length - 1));
   const multi = items.length > 1;
@@ -245,7 +250,9 @@ function openLightbox(items, index, onClose) {
     <div class="lightbox-media"></div>
     <button class="lightbox-nav next" aria-label="Next image" ${multi ? '' : 'hidden'}>›</button>
     <div class="lightbox-cap"></div>
-    <div class="lightbox-count" ${multi ? '' : 'hidden'}></div>`;
+    <div class="lightbox-count" ${multi ? '' : 'hidden'}></div>
+    ${opts.toolbarHtml ? `<div class="lightbox-tools">${opts.toolbarHtml}</div>` : ''}
+    ${opts.progress ? '<div class="lightbox-progress"><i></i></div>' : ''}`;
   document.body.appendChild(bd);
   document.body.style.overflow = 'hidden';
 
@@ -289,9 +296,16 @@ function openLightbox(items, index, onClose) {
     capEl.textContent = it.caption || '';
     capEl.style.display = it.caption ? '' : 'none';
     if (multi) countEl.textContent = `${i + 1} / ${items.length}`;
+    const pbar = bd.querySelector('.lightbox-progress i');
+    if (pbar) pbar.style.width = `${((i + 1) / items.length) * 100}%`;
     prefetchNeighbours();
+    if (typeof opts.onShow === 'function') opts.onShow(i, it);
   }
-  function go(d) { i = (i + d + items.length) % items.length; render(); }
+  function go(d) {
+    if (d > 0 && i === items.length - 1 && typeof opts.onEnd === 'function' && opts.onEnd()) return;
+    i = (i + d + items.length) % items.length;
+    render();
+  }
 
   // ── Zoom & pan ─────────────────────────────────────────────────────────────
   // Wheel or pinch to zoom, drag to pan, double-click / double-tap to toggle.
@@ -458,6 +472,7 @@ function openLightbox(items, index, onClose) {
   });
 
   render();
+  return { el: bd, go, close, index: () => i };
 }
 
 // ── Wire up the page ─────────────────────────────────────────────────────────
@@ -780,6 +795,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Editor: alternate endings edited in place, without leaving the page.
   initEndingCards();
   initEndingsBoard();
+  initReadingPage();
   initEmptyDraftCleanup();
 
   // Standalone image gallery.
@@ -913,7 +929,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Reader: click a story photo to view it full-size, then slide between all
   // the story's images.
-  const figImgs = Array.from(document.querySelectorAll('.reader-figs .photo-frame img, .story-body img'));
+  const figImgs = Array.from(document.querySelectorAll(document.getElementById('readerCol') && document.querySelector('#readerCol.wide')
+    ? '.story-body img' : '.reader-figs .photo-frame img, .story-body img'));
   if (figImgs.length) {
     // Built per click, not once up front: windowing mounts and unmounts tiles as
     // you scroll, so `thumb` is only accurate at the moment you open the viewer.
@@ -2501,32 +2518,277 @@ function initFolderSort() {
   });
 }
 
-// ── Reader: grid/list toggle for a photo story's images ─────────────────────
-// The choice is remembered in localStorage, so it survives refresh/return.
+// ── Reader: grid/list toggle, photos per row, and loading in batches ───────
+// List or grid is remembered in localStorage. In grid view "Per row" picks how
+// many photos share a row: 5–10 on a computer, 2–5 on a phone, each remembered
+// separately. A big story shows about 40 photos at a time with "Show more",
+// always rounded to whole rows so the last row before the button is full.
+const READER_BATCH = 40;
 function initReaderFigs() {
-  // A story with alternate endings renders two galleries — its own and the open
-  // ending's. One toggle drives both.
+  // A story with alternate endings renders several galleries — its own and one
+  // per ending. One toggle drives them all.
   const galleries = Array.from(document.querySelectorAll('.reader-figs'));
   const toggle = document.getElementById('figsView');
   if (!galleries.length || !toggle) return;
   const KEY = 'readerFigsView';
   const buttons = toggle.querySelectorAll('button[data-view]');
+  const colsBox = document.getElementById('figsCols');
+  const colButtons = colsBox ? [...colsBox.querySelectorAll('button[data-cols]')] : [];
+  const phoneMq = window.matchMedia('(max-width: 640px)');
+  const range = () => (phoneMq.matches ? { min: 2, max: 5, def: 3, key: 'readerCols:phone' } : { min: 5, max: 10, def: 5, key: 'readerCols:desk' });
+  const batched = !!document.querySelector('#readerCol.wide');
+  let view = 'list';
+  try { if (localStorage.getItem(KEY) === 'grid') view = 'grid'; } catch (_) { /* ignore */ }
 
-  function apply(view) {
+  function cols() {
+    const r = range();
+    let n = r.def;
+    try { n = parseInt(localStorage.getItem(r.key), 10) || r.def; } catch (_) { /* ignore */ }
+    return Math.min(r.max, Math.max(r.min, n));
+  }
+
+  // Show the first `shown` figures, rounded up to a full row.
+  function layoutBatch(figs) {
+    if (!batched) return;
+    const all = [...figs.querySelectorAll(':scope > figure')];
+    if (figs._shown == null) figs._shown = READER_BATCH;
+    const perRow = view === 'grid' ? cols() : 1;
+    const lim = Math.min(all.length, Math.ceil(figs._shown / perRow) * perRow);
+    all.forEach((f, i) => { f.hidden = i >= lim; });
+    let more = figs.nextElementSibling && figs.nextElementSibling.classList.contains('rd-more') ? figs.nextElementSibling : null;
+    if (lim >= all.length) { if (more) more.remove(); return; }
+    if (!more) {
+      more = document.createElement('div');
+      more.className = 'rd-more';
+      more.innerHTML = '<button type="button" class="btn btn-soft"></button>';
+      more.querySelector('button').addEventListener('click', () => { figs._shown = lim + READER_BATCH; layoutBatch(figs); });
+      figs.after(more);
+    }
+    more.querySelector('button').textContent = `Show more · ${all.length - lim} left`;
+  }
+  // Make sure figure `fig` is shown (the reader jumped to it).
+  window.revealReaderFig = (fig) => {
+    const figs = fig && fig.closest('.reader-figs');
+    if (!figs || !fig.hidden) return;
+    figs._shown = Number(fig.dataset.i) + 1;
+    layoutBatch(figs);
+  };
+
+  function apply(nextView, save) {
+    view = nextView;
+    const n = cols();
     galleries.forEach((figs) => {
       figs.classList.toggle('grid', view === 'grid');
+      figs.style.setProperty('--cols', n);
+      figs.classList.toggle('dense', view === 'grid' && n >= (phoneMq.matches ? 4 : 7));
+      layoutBatch(figs);
       figs.dispatchEvent(new CustomEvent('reader:viewchange')); // reload loaded imgs at the new size
     });
     buttons.forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-    try { localStorage.setItem(KEY, view); } catch (_) { /* private mode */ }
+    if (colsBox) {
+      colsBox.hidden = view !== 'grid';
+      const r = range();
+      colButtons.forEach((b) => {
+        const k = Number(b.dataset.cols);
+        b.hidden = k < r.min || k > r.max;
+        b.classList.toggle('active', k === n);
+      });
+    }
+    if (save) { try { localStorage.setItem(KEY, view); } catch (_) { /* private mode */ } }
   }
 
-  let saved = 'list';
-  try { if (localStorage.getItem(KEY) === 'grid') saved = 'grid'; } catch (_) { /* ignore */ }
-  apply(saved);
-
+  apply(view, false);
   // Bind each button directly (reliable taps on mobile).
-  buttons.forEach((b) => b.addEventListener('click', () => apply(b.dataset.view)));
+  buttons.forEach((b) => b.addEventListener('click', () => apply(b.dataset.view, true)));
+  colButtons.forEach((b) => b.addEventListener('click', () => {
+    try { localStorage.setItem(range().key, b.dataset.cols); } catch (_) { /* private mode */ }
+    apply(view, false);
+  }));
+  if (phoneMq.addEventListener) phoneMq.addEventListener('change', () => apply(view, false));
+}
+
+// ── Reading page: start / continue, the reader, bookmarks, endings, menus ──
+// The full-screen reader is the photo viewer with a few extras: it remembers
+// where you are (saved to your account), can play as a slideshow, bookmarks
+// photos, and when you step past the story's last photo it asks the ending
+// question and lets you pick an ending to carry on with.
+function initReadingPage() {
+  const col = document.querySelector('#readerCol.wide');
+  if (!col) return;
+  const bookId = col.dataset.book;
+  const prompt = col.dataset.prompt || '';
+  const storyFigs = document.querySelector('.reader-section[data-section="story"] .reader-figs');
+  const endingPanel = (id) => document.querySelector(`.ending-panel[data-ending="${id}"]`);
+  const figsFor = (part) => (part === 'story' ? storyFigs : (endingPanel(part) && endingPanel(part).querySelector('.reader-figs')));
+  const cards = [...document.querySelectorAll('.rd-ecard')];
+
+  // Ending cards: paint each card's first photo.
+  cards.forEach((c) => { const im = c.querySelector('.rd-ecard-img'); if (im && im.dataset.bg) im.style.backgroundImage = `url("${im.dataset.bg}")`; });
+
+  function itemsFor(part) {
+    const figs = figsFor(part);
+    if (!figs) return [];
+    return [...figs.querySelectorAll(':scope > figure')].map((fig) => {
+      const img = fig.querySelector('.photo-frame img[data-full]');
+      if (!img) return null;
+      const fc = fig.querySelector('figcaption');
+      return { src: img.dataset.full, thumb: img.currentSrc || img.getAttribute('src') || '', caption: ((fc && fc.textContent) || '').trim(), mediaId: fig.dataset.mediaId, fig };
+    }).filter(Boolean);
+  }
+
+  let saveTimer = null;
+  function saveProgress(mediaId) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      fetch(`/reader/${bookId}/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media_id: mediaId }) }).catch(() => {});
+    }, 500);
+    col.dataset.progressMedia = mediaId;
+  }
+  function markHere(fig) {
+    document.querySelectorAll('.reader-figs figure.here').forEach((f) => { f.classList.remove('here'); const t = f.querySelector('.fig-here'); if (t) t.remove(); });
+    fig.classList.add('here');
+    const frame = fig.querySelector('.photo-frame');
+    if (frame && !frame.querySelector('.fig-here')) frame.insertAdjacentHTML('beforeend', '<span class="fig-here">You’re here</span>');
+    const figs = fig.closest('.reader-figs');
+    [...figs.querySelectorAll(':scope > figure')].forEach((f) => f.classList.toggle('seen', Number(f.dataset.i) < Number(fig.dataset.i)));
+  }
+
+  function showEnding(id) {
+    const tab = document.querySelector(`.ending-tab[data-ending="${id}"]`);
+    if (tab && !tab.classList.contains('on')) tab.click();
+  }
+
+  function open(part, index) {
+    const items = itemsFor(part);
+    if (!items.length) return;
+    index = Math.max(0, Math.min(index, items.length - 1));
+    let auto = null;
+    const tools = '<button type="button" data-lb="auto">▶ Autoplay</button><button type="button" data-lb="mark">☆ Bookmark</button>';
+    const hasEndings = part === 'story' && cards.length > 0;
+    let lb = null;
+    const stopAuto = () => { clearInterval(auto); auto = null; const b = lb && lb.el.querySelector('[data-lb="auto"]'); if (b) { b.textContent = '▶ Autoplay'; b.classList.remove('on'); } };
+    lb = openLightbox(items, index, (end) => {
+      stopAuto();
+      const fig = items[end] && items[end].fig;
+      if (fig) { if (window.revealReaderFig) window.revealReaderFig(fig); fig.scrollIntoView({ block: 'center' }); }
+    }, {
+      toolbarHtml: tools,
+      progress: true,
+      onShow: (i, it) => {
+        saveProgress(it.mediaId);
+        markHere(it.fig);
+        const mb = lb && lb.el.querySelector('[data-lb="mark"]');
+        const on = !it.fig.querySelector('.fig-bm').hidden;
+        if (mb) { mb.textContent = on ? '★ Bookmarked' : '☆ Bookmark'; mb.classList.toggle('on', on); }
+        const ch = lb && lb.el.querySelector('.lb-choice'); if (ch) ch.remove();
+      },
+      onEnd: () => {
+        if (!hasEndings) return false;
+        stopAuto();
+        if (lb.el.querySelector('.lb-choice')) return true;
+        const box = document.createElement('div');
+        box.className = 'lb-choice';
+        box.innerHTML = `<div class="lb-choice-box"><p class="lb-choice-q"></p><div class="lb-choice-opts"></div><button type="button" class="lb-choice-back">Back to the story</button></div>`;
+        box.querySelector('.lb-choice-q').textContent = prompt || 'Choose an ending';
+        const opts = box.querySelector('.lb-choice-opts');
+        cards.forEach((c) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          const img = c.querySelector('.rd-ecard-img');
+          b.innerHTML = `<span class="lb-choice-img"></span><b></b>`;
+          if (img && img.dataset.bg) b.querySelector('.lb-choice-img').style.backgroundImage = `url("${img.dataset.bg}")`;
+          b.querySelector('b').textContent = c.querySelector('.rd-ecard-in b').textContent;
+          b.addEventListener('click', (e) => { e.stopPropagation(); const id = c.dataset.ending; lb.close(); showEnding(id); open(id, 0); });
+          opts.appendChild(b);
+        });
+        box.querySelector('.lb-choice-back').addEventListener('click', (e) => { e.stopPropagation(); box.remove(); });
+        box.addEventListener('click', (e) => e.stopPropagation());
+        lb.el.appendChild(box);
+        return true;
+      },
+    });
+    lb.el.querySelector('[data-lb="auto"]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (auto) { stopAuto(); return; }
+      e.currentTarget.textContent = '❚❚ Pause';
+      e.currentTarget.classList.add('on');
+      auto = setInterval(() => { if (!lb.el.isConnected) { stopAuto(); return; } lb.go(1); }, 3500);
+    });
+    lb.el.querySelector('[data-lb="mark"]').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const it = items[lb.index()];
+      const btn = e.currentTarget;
+      try {
+        const r = await fetch(`/media/${it.mediaId}/bookmark`, { method: 'POST' });
+        const d = await r.json();
+        it.fig.querySelector('.fig-bm').hidden = !d.bookmarked;
+        btn.textContent = d.bookmarked ? '★ Bookmarked' : '☆ Bookmark';
+        btn.classList.toggle('on', !!d.bookmarked);
+      } catch (_) { showToast('Could not save the bookmark', 'error'); }
+    });
+  }
+
+  // Clicking a photo opens the reader there.
+  document.querySelectorAll('.reader-figs').forEach((figs) => {
+    figs.addEventListener('click', (e) => {
+      const img = e.target.closest('.photo-frame img[data-full]');
+      if (!img) return;
+      const fig = img.closest('figure');
+      const part = fig.dataset.part;
+      const items = itemsFor(part);
+      open(part, Math.max(0, items.findIndex((it) => it.fig === fig)));
+    });
+  });
+
+  // Start / Continue.
+  document.querySelectorAll('[data-read-start]').forEach((b) => b.addEventListener('click', () => {
+    const mid = col.dataset.progressMedia;
+    const fig = mid && document.querySelector(`.reader-figs figure[data-media-id="${mid}"]`);
+    if (!fig) { open('story', 0); return; }
+    const part = fig.dataset.part;
+    if (part !== 'story') showEnding(part);
+    const items = itemsFor(part);
+    open(part, Math.max(0, items.findIndex((it) => it.fig === fig)));
+  }));
+
+  // Mini bar once the header has scrolled away.
+  const mini = document.getElementById('readerMini');
+  const head = document.getElementById('readerHead');
+  // The page's top bar stays pinned, so the mini bar sits just below it.
+  const topbar = document.querySelector('.topbar');
+  // Pinned to the window (moved out of the animated page so "fixed" means the
+  // screen), lined up with the content column under the top bar.
+  if (mini) document.body.appendChild(mini);
+  const content = document.querySelector('.content');
+  const placeMini = () => {
+    if (!mini) return;
+    const r = (content || col).getBoundingClientRect();
+    mini.style.top = `${topbar ? Math.max(0, topbar.getBoundingClientRect().bottom) : 0}px`;
+    mini.style.left = `${r.left}px`;
+    mini.style.width = `${r.width}px`;
+  };
+  window.addEventListener('scroll', () => { if (mini && mini.classList.contains('on')) placeMini(); }, { passive: true });
+  placeMini();
+  window.addEventListener('resize', placeMini);
+  if (mini && head && 'IntersectionObserver' in window) {
+    new IntersectionObserver(([en]) => {
+      const on = !en.isIntersecting && en.boundingClientRect.top < 0;
+      mini.classList.toggle('on', on);
+      mini.setAttribute('aria-hidden', on ? 'false' : 'true');
+      mini.querySelectorAll('button').forEach((b) => { b.tabIndex = on ? 0 : -1; });
+    }).observe(head);
+  }
+
+  // Menus (⤓ and ⋯): close when clicking elsewhere.
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('.rd-menu[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+  });
+  const copy = document.querySelector('[data-copy-link]');
+  if (copy) copy.addEventListener('click', () => {
+    const url = `${window.location.origin}/reader/${bookId}`;
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => showToast('Link copied'), () => showToast(url));
+    const d = copy.closest('details'); if (d) d.open = false;
+  });
 }
 
 // ── Reader: fold a story's sections away ────────────────────────────────────

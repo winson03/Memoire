@@ -1,13 +1,20 @@
 <% /* One story gallery's figures. Used for the story's own photos and, when it
       has alternate endings, for whichever ending is open below it. */ %>
-<% media.forEach(function(m){ %>
+<%
+  /* part: 'story' or an ending id. here: index of the photo this reader got to
+     in this gallery (-1 none). marks: ids of this reader's bookmarked photos. */
+  var _part = typeof part === 'undefined' ? 'story' : part;
+  var _here = typeof here === 'undefined' ? -1 : here;
+  var _marks = typeof marks === 'undefined' ? [] : marks;
+%>
+<% media.forEach(function(m, i){ %>
   <% /* Uploads label themselves from the filename, but rows from older imports
         can come through blank — fall back to the stored filename so a photo is
         never nameless in the reader. */ %>
   <% const figName = (m.label || (m.file_name || '').replace(/\.[^.]+$/, '')).trim(); %>
-  <figure>
+  <figure data-media-id="<%= m.id %>" data-i="<%= i %>" data-part="<%= _part %>" class="<%= _here >= 0 && i < _here ? 'seen' : '' %><%= i === _here ? ' here' : '' %>">
     <% if (m.telegram_file_id && m.kind === 'photo') { %>
-      <div class="photo-frame"><img data-full="/media/<%= m.id %>" alt="<%= figName %>" decoding="async"></div>
+      <div class="photo-frame"><img data-full="/media/<%= m.id %>" alt="<%= figName %>" decoding="async"><% if (i === _here) { %><span class="fig-here">You’re here</span><% } %><span class="fig-bm" <%= _marks.indexOf(m.id) >= 0 ? '' : 'hidden' %> aria-label="Bookmarked">★</span></div>
     <% } else if (m.telegram_file_id && m.kind === 'video') { %>
       <div class="photo-frame"><video src="/media/<%= m.id %>" data-poster="/media/<%= m.id %>?w=640" data-fallback-src="/media/<%= m.id %>#t=0.1" controls preload="none"></video></div>
     <% } else if (m.telegram_file_id && m.kind === 'pdf') { %>
