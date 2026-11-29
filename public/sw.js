@@ -3,7 +3,7 @@
 // only, show our "Your library is developing" page instead; it checks
 // /healthz every few seconds and reloads the page once the site is back.
 // Everything else (API calls, media, uploads) goes straight to the network.
-const CACHE = 'memoire-updating-v1';
+const CACHE = 'memoire-updating-v2';
 const ASSETS = ['/offline.html', '/img/logo.png', '/img/favicon-32.png'];
 
 self.addEventListener('install', (event) => {
@@ -36,8 +36,16 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (url.origin === self.location.origin && req.method === 'GET' && ASSETS.includes(url.pathname) && url.pathname !== '/offline.html') {
-    // The updating page's own pictures: network first, cache when the server is down.
-    event.respondWith(fetch(req).catch(() => caches.match(url.pathname)));
+    // The updating page's own pictures: network first, but use the saved copy
+    // whenever the answer isn't a good one — during an update Render replies
+    // with its own error page, which would show as a broken image.
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(req);
+        if (res.ok) return res;
+      } catch (_) { /* server down: fall through to the saved copy */ }
+      return (await caches.match(url.pathname)) || fetch(req);
+    })());
     return;
   }
   if (req.mode !== 'navigate' || req.method !== 'GET' || url.origin !== self.location.origin) return;
