@@ -13,16 +13,20 @@
   var _target = typeof endingTarget === 'undefined' ? '' : endingTarget;
   var _headExtra = typeof headExtra === 'undefined' ? '' : headExtra;
   var _headIcon = typeof headIcon === 'undefined' ? false : headIcon;
+  /* Ending columns hide the heading row, so their "Uploading 3/20 · 1m left"
+     badge sits on its own line at the top of the column instead. */
+  var _progressTop = !!_target && _target !== 'story';
 %>
 <div class="media-section" data-media-section <% if (_primary) { %>data-primary="1"<% } %> <% if (_target) { %>data-ending-target="<%= _target %>"<% } %>>
   <div class="media-head">
-    <div class="t"><% if (_headIcon) { %><span class="ed-letter ed-letter-story" aria-hidden="true">≡</span><% } %><%= heading %> <%- _headExtra %> <span class="upload-progress" data-upload-progress hidden></span></div>
+    <div class="t"><% if (_headIcon) { %><span class="ed-letter ed-letter-story" aria-hidden="true">≡</span><% } %><%= heading %> <%- _headExtra %><% if (!_progressTop) { %> <span class="upload-progress" data-upload-progress hidden></span><% } %></div>
     <div class="media-head-actions">
       <button type="button" class="btn btn-soft media-btn" data-select-media>Select</button>
       <button type="button" class="btn btn-soft media-btn" data-add-folder>+ Add folder</button>
       <button type="button" class="btn btn-soft media-btn" data-add-media>+ Add media</button>
     </div>
   </div>
+  <% if (_progressTop) { %><div class="ed-lane-progress"><span class="upload-progress" data-upload-progress hidden></span></div><% } %>
   <% if (_hint) { %><div class="media-hint"><%- _hint %></div><% } %>
   <input type="file" data-media-input multiple accept="image/*,video/*,application/pdf" hidden>
   <input type="file" data-folder-input webkitdirectory directory multiple hidden>

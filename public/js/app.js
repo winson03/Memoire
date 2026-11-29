@@ -1064,7 +1064,7 @@ function makeUploadEta(files) {
       // can measure) is normally the slow one; the server→storage hop behind
       // it rides datacenter bandwidth.
       const credited = doneBytes + sent * 0.7;
-      if (!credited || !totalBytes || elapsed < 1.5) return 'estimating time…';
+      if (!credited || !totalBytes || elapsed < 1.5) return 'estimating time';
       const raw = (totalBytes - credited) / (credited / elapsed);
       smoothed = smoothed === null ? raw : (smoothed + raw) / 2;
       return `about ${formatDuration(smoothed)} left`;

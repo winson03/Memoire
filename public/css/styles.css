@@ -1176,3 +1176,9 @@ li[data-status="error"] .imp-state { color: #b24a32; }
   .ed-two { grid-template-columns: 1fr; }
   .ed-story .media-grid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
 }
+.ed-lane-progress { order: 0; }
+.ed-lane-progress:has(> [hidden]) { display: none; }
+.ed-lane-progress .upload-progress { margin: 0; }
+/* Stays in view while a long ending column fills up. */
+.ed-lane-progress { position: sticky; top: 10px; z-index: 6; }
+.ed-lane-progress .upload-progress { display: inline-block; padding: 6px 12px; font-size: 13px; background: #FFF4EA; box-shadow: 0 6px 16px rgba(120,80,50,0.16), 0 0 0 1px rgba(194,104,62,0.25); }
