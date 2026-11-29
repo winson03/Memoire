@@ -652,6 +652,14 @@ router.post('/stories/:id/media', upload.single('file'), async (req, res) => {
   if (!ownerOnly(book, req)) return res.status(403).json({ error: 'forbidden' });
   if (!req.file) return res.status(400).json({ error: 'no file' });
 
+  // Sent again from the upload tray after a page change cut it off: if it
+  // already arrived, return what was saved instead of saving it twice.
+  const uploadRef = String(req.body.upload_ref || '').slice(0, 64) || null;
+  if (uploadRef) {
+    const had = db.prepare('SELECT id, kind, label, file_name FROM media WHERE book_id = ? AND upload_ref = ? ORDER BY id').all(book.id, uploadRef);
+    if (had.length) { fs.promises.unlink(req.file.path).catch(() => {}); return res.json({ items: had, again: true }); }
+  }
+
   try {
     const baseLabel = (req.body.label || req.file.originalname.replace(/\.[^.]+$/, '')).slice(0, 120);
 
@@ -709,6 +717,7 @@ router.post('/stories/:id/media', upload.single('file'), async (req, res) => {
       await warmFromUpload(rec, req.file.path);
     }
 
+    if (uploadRef) { const st = db.prepare('UPDATE media SET upload_ref = ? WHERE id = ?'); items.forEach((it) => st.run(uploadRef, it.id)); }
     Books.touch(book.id);
     res.json({ items });
   } catch (err) {
@@ -856,6 +865,22 @@ router.post('/stories/:id/media/bulk-delete', (req, res) => {
     removed += 1;
   });
   res.json({ ok: true, removed });
+});
+
+// ── Media: put one upload batch back in the order it was picked ─────────────
+// The upload tray sends the batch's references in order once it finishes; the
+// matching media keep their slots in the story but in that order.
+router.post('/stories/:id/media/order-refs', (req, res) => {
+  const book = Books.findById(parseInt(req.params.id, 10));
+  if (!ownerOnly(book, req)) return res.status(403).json({ error: 'forbidden' });
+  const refs = (Array.isArray(req.body.refs) ? req.body.refs : []).map(String).slice(0, 2000);
+  if (!refs.length) return res.json({ ok: true });
+  const rows = db.prepare(`SELECT id, position, upload_ref FROM media WHERE book_id = ? AND upload_ref IN (${refs.map(() => '?').join(',')}) ORDER BY position, id`).all(book.id, ...refs);
+  const slots = rows.map((r) => r.position);
+  const sorted = rows.slice().sort((a, b) => refs.indexOf(a.upload_ref) - refs.indexOf(b.upload_ref) || a.id - b.id);
+  const st = db.prepare('UPDATE media SET position = ? WHERE id = ?');
+  db.transaction(() => sorted.forEach((r, i) => st.run(slots[i], r.id)))();
+  res.json({ ok: true, ordered: sorted.length });
 });
 
 // ── Media: reorder ────────────────────────────────────────────────────────────

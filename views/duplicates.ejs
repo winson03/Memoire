@@ -1,0 +1,71 @@
+<%- include('partials/head', { title: 'Duplicates' }) %>
+<%
+  var fmt = function (n) { return !n ? '' : (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'); };
+  var pct = progress.total ? Math.round(progress.checked / progress.total * 100) : 100;
+%>
+<div class="shell">
+  <%- include('partials/sidebar') %>
+  <main class="main">
+    <%- include('partials/topbar', { pageTitle: 'Duplicates', searchAction: '/library' }) %>
+    <div class="content">
+      <div class="page dp-page">
+        <div class="dp-head">
+          <p class="dp-lede">Pictures saved more than once — even from different posts or at a different size. Keep one with a tap; the other goes to <a href="/trash">Recently deleted</a> for 30 days.</p>
+          <% if (pairs.length > 1) { %><button type="button" class="btn btn-soft" id="dpBigger">Keep the bigger file in all</button><% } %>
+        </div>
+        <div class="dp-progress" title="<%= progress.checked %> of <%= progress.total %> checked">
+          <span>Checked <%= progress.checked.toLocaleString('en') %> of <%= progress.total.toLocaleString('en') %> photos<% if (pct < 100) { %> · the rest are checked in the background, come back later<% } %></span>
+          <i><b style="width: <%= pct %>%"></b></i>
+        </div>
+        <% if (!pairs.length) { %>
+          <div class="empty"><div class="et">No duplicates found</div><div class="eh"><%= pct < 100 ? 'Nothing so far. More photos are checked every few minutes.' : 'Every photo is one of a kind.' %></div></div>
+        <% } %>
+        <div class="dp-list" id="dpList">
+          <% pairs.forEach(function(p){ %>
+            <div class="dp-pair" data-a="<%= p.a.key %>" data-b="<%= p.b.key %>">
+              <% [p.a, p.b].forEach(function(x, k){ var other = k ? p.a : p.b; %>
+                <div class="dp-side">
+                  <a class="dp-thumb" href="<%= x.open %>" target="_blank" rel="noopener"><img src="<%= x.thumb %>" alt="" loading="lazy" onerror="this.remove()"><% if (x.video) { %><span class="dp-vid">▶ Video</span><% } %><% if (x.size) { %><span class="dp-size"><%= fmt(x.size) %></span><% } %></a>
+                  <small><%= x.where %></small>
+                  <button type="button" class="btn <%= (x.size || 0) >= (other.size || 0) ? 'btn-accent' : 'btn-soft' %>" data-keep="<%= x.key %>" data-drop="<%= other.key %>">Keep this</button>
+                </div>
+                <% if (!k) { %>
+                  <div class="dp-mid"><b>=</b><span><%= p.diff === 0 ? 'Same picture' : 'Almost the same' %></span><button type="button" class="btn btn-soft dp-both">Keep both</button></div>
+                <% } %>
+              <% }) %>
+            </div>
+          <% }) %>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+window.addEventListener('DOMContentLoaded', function () {
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d; }); });
+  }
+  var list = document.getElementById('dpList');
+  list.addEventListener('click', function (e) {
+    var pair = e.target.closest('.dp-pair'); if (!pair) return;
+    var keep = e.target.closest('[data-keep]'), both = e.target.closest('.dp-both');
+    if (!keep && !both) return;
+    var req = keep ? post('/duplicates/keep', { drop: keep.dataset.drop }) : post('/duplicates/both', { a: pair.dataset.a, b: pair.dataset.b });
+    req.then(function () {
+      // A removed copy can't appear in other pairs any more.
+      var dropped = keep ? keep.dataset.drop : null;
+      pair.remove();
+      if (dropped) list.querySelectorAll('.dp-pair[data-a="' + dropped + '"], .dp-pair[data-b="' + dropped + '"]').forEach(function (p) { p.remove(); });
+      showToast(keep ? 'Kept one · the other is in Recently deleted' : 'Kept both');
+    }, function (err) { showToast(err.message, 'error'); });
+  });
+  var big = document.getElementById('dpBigger');
+  if (big) big.addEventListener('click', function () {
+    openDialog({ title: 'Keep the bigger file in every pair?', body: 'The smaller copy of each goes to Recently deleted, where you can restore it for 30 days.', confirmLabel: 'Keep bigger', onConfirm: function () {
+      post('/duplicates/keep-bigger').then(function (d) { showToast(d.removed + ' extra copies moved to Recently deleted'); setTimeout(function () { location.reload(); }, 900); }, function (err) { showToast(err.message, 'error'); });
+    } });
+  });
+});
+</script>
+<%- include('partials/foot') %>
