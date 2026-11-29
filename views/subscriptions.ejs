@@ -236,10 +236,19 @@ window.addEventListener('DOMContentLoaded', function () {
   // Dialogs.
   function open(dlg) { dlg.hidden = false; var f = dlg.querySelector('input:not([type=hidden]):not([type=radio])'); setTimeout(function () { if (f) f.focus(); }, 30); }
   function close(dlg) { dlg.hidden = true; }
+  // The add/edit form only closes with Cancel — clicks outside it (autofill,
+  // password managers, suggestion lists, a drag that ends off the card) must
+  // never throw away what you've typed. The small confirm dialogs still close
+  // on a click outside, but only one that starts and ends outside.
   document.querySelectorAll('.sb-dlg').forEach(function (d) {
-    d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-sb-close]')) close(d); });
+    var downOutside = false;
+    d.addEventListener('pointerdown', function (e) { downOutside = e.target === d; });
+    d.addEventListener('click', function (e) {
+      if (e.target.closest('[data-sb-close]')) return close(d);
+      if (d.id !== 'sbForm' && e.target === d && downOutside) close(d);
+    });
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.sb-dlg:not([hidden])').forEach(close); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.sb-dlg:not([hidden]):not(#sbForm)').forEach(close); });
 
   var formDlg = document.getElementById('sbForm');
   var form = formDlg.querySelector('form');
