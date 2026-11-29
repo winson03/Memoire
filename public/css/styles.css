@@ -1643,3 +1643,6 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .sb-pic-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 13px; }
 .sb-upload { cursor: pointer; }
 .sb-pic-note { font-size: 12.5px; color: rgba(58,50,42,0.5); }
+
+.sb-every-say { margin: -4px 0 14px !important; color: #4E6F67 !important; font-weight: 600; }
+.sb-every-say:empty { display: none; }

@@ -231,7 +231,7 @@
     <label class="field-label" for="sbPlan">Plan</label>
     <input class="input" id="sbPlan" name="plan" placeholder="e.g. Tier 2 · Supporter" autocomplete="off">
     <div class="sb-two sb-money">
-      <div><label class="field-label" for="sbAmount">Amount</label><input class="input" id="sbAmount" name="amount" inputmode="decimal" placeholder="5.00" required pattern="[0-9]+([.,][0-9]+)*" title="A number, like 5 or 4.99" autocomplete="off"></div>
+      <div><label class="field-label" for="sbAmount">Amount per payment</label><input class="input" id="sbAmount" name="amount" inputmode="decimal" placeholder="5.00" required pattern="[0-9]+([.,][0-9]+)*" title="A number, like 5 or 4.99" autocomplete="off"></div>
       <div><label class="field-label" for="sbCurrency">Currency</label><select class="input sb-cur-sel" id="sbCurrency" name="currency" required data-cur><%- curOptions('USD') %></select></div>
     </div>
     <label class="field-label" for="sbEvery">Billed every</label>
@@ -241,6 +241,7 @@
         <% units.forEach(function(u){ %><label><input type="radio" name="unit" value="<%= u %>"<%= u === 'month' ? ' checked' : '' %>><span><%= u.charAt(0).toUpperCase() + u.slice(1) %></span></label><% }) %>
       </div>
     </div>
+    <p class="sb-hint sb-every-say" id="sbEverySay" aria-live="polite"></p>
     <div class="sb-status-row" id="sbStatusRow">
       <span class="field-label">Status</span>
       <div class="sb-seg sb-seg-sm" role="radiogroup" aria-label="Status">
@@ -428,6 +429,7 @@ window.addEventListener('DOMContentLoaded', function () {
     detect.textContent = ''; detect.className = 'sb-detect';
     if (s) touched = { platform: true, author: true, currency: true };
     picInitial();
+    if (typeof sayEvery === 'function') sayEvery();
     picShow(s && s.avatar ? s.avatar : null, 'Found from the link when it can be.');
   }
   document.querySelectorAll('[data-sb-add]').forEach(function (b) { b.addEventListener('click', function () { fill(null); open(formDlg); }); });
@@ -555,6 +557,20 @@ window.addEventListener('DOMContentLoaded', function () {
     if (b) b.addEventListener('click', function () { endManual = false; syncEnd(); });
   }
   ['start_date', 'every'].forEach(function (n) { f(n).addEventListener('input', syncEnd); f(n).addEventListener('change', syncEnd); });
+  // Say it in words: "CNY 248 once every 5 months · about CNY 49.60 a month".
+  var say = document.getElementById('sbEverySay');
+  function sayEvery() {
+    var amt = parseFloat(String(f('amount').value).replace(/,/g, '')), cur = f('currency').value;
+    var every = Math.max(1, parseInt(f('every').value, 10) || 1);
+    var u = form.querySelector('input[name=unit]:checked'); var unit = u ? u.value : 'month';
+    if (!(amt > 0)) { say.textContent = ''; return; }
+    var fmt = function (v) { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur, currencyDisplay: 'code' }).format(v); } catch (_) { return cur + ' ' + v.toFixed(2); } };
+    var days = { day: 1, week: 7, month: 30.44, year: 365.25 }[unit] * every;
+    var period = every === 1 ? 'every ' + unit : 'once every ' + every + ' ' + unit + 's';
+    say.textContent = 'You pay ' + fmt(amt) + ' ' + period + (Math.abs(days - 30.44) > 1 ? ' · about ' + fmt(amt * 30.44 / days) + ' a month' : '') + '.';
+  }
+  ['amount', 'every', 'currency'].forEach(function (n) { f(n).addEventListener('input', sayEvery); f(n).addEventListener('change', sayEvery); });
+  form.querySelectorAll('input[name=unit]').forEach(function (r) { r.addEventListener('change', sayEvery); });
   form.querySelectorAll('input[name=unit]').forEach(function (r) { r.addEventListener('change', syncEnd); });
   f('end_date').addEventListener('input', function () { endManual = !!f('end_date').value; syncEnd(); });
   form.querySelectorAll('input[name=status]').forEach(function (r) {
