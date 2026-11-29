@@ -16,13 +16,15 @@ function drop(key, user) {
   const id = parseInt(String(key).slice(1), 10);
   if (String(key)[0] === 'g') {
     const g = Gallery.findById(id);
-    if (!g || g.user_id !== user.id) return false;
+    if (!g) return true; // already gone (e.g. a retried request)
+    if (g.user_id !== user.id) return false;
     trash.trashPhoto(g);
     return true;
   }
   const m = Media.findById(id);
-  const b = m && Books.findById(m.book_id);
-  if (!m || !b || b.user_id !== user.id) return false;
+  if (!m) return true; // already gone
+  const b = Books.findById(m.book_id);
+  if (!b || b.user_id !== user.id) return false;
   trash.trashMedia(m, user.id);
   return true;
 }

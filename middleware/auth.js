@@ -6,7 +6,7 @@ const Settings = require('../lib/settings');
 // Gate the app shell — unauthenticated visitors are sent to the login screen.
 function ensureAuth(req, res, next) {
   if (req.isAuthenticated && req.isAuthenticated()) return next();
-  if (req.accepts('html')) return res.redirect('/login');
+  if (req.accepts(['html', 'json']) === 'html') return res.redirect('/login');
   return res.status(401).json({ error: 'unauthorized' });
 }
 

@@ -74,6 +74,27 @@ function postForm(action, fields) {
 // ── Toast (reuses the .flash styling) ───────────────────────────────────────
 // Returns a handle so a long action can update its message then dismiss it.
 // timeout = 0 keeps it up until the caller calls done()/dismiss().
+// POST JSON and read a JSON answer. While Render restarts the app (a deploy)
+// it answers with its own HTML error page for a short while: wait and try
+// again a few times instead of failing on "Unexpected token '<'". A signed-out
+// session or any other non-JSON answer gives a plain message.
+function postJSON(url, body, tries) {
+  tries = tries == null ? 4 : tries;
+  return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body || {}) })
+    .then(function (r) {
+      var type = r.headers.get('content-type') || '';
+      if (/json/.test(type)) return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d; });
+      if ([502, 503, 504].indexOf(r.status) >= 0 && tries > 0) {
+        return new Promise(function (ok) { setTimeout(ok, 4000); }).then(function () { return postJSON(url, body, tries - 1); });
+      }
+      if (r.redirected && /\/login/.test(r.url)) throw new Error('You’ve been signed out — reload the page and sign in again.');
+      throw new Error([502, 503, 504].indexOf(r.status) >= 0 ? 'Mémoire is updating — try again in a minute.' : 'Something went wrong (' + r.status + '). Reload and try again.');
+    }, function () {
+      if (tries > 0) return new Promise(function (ok) { setTimeout(ok, 4000); }).then(function () { return postJSON(url, body, tries - 1); });
+      throw new Error('Can’t reach Mémoire — check your connection and try again.');
+    });
+}
+
 function showToast(message, type = 'info', timeout = 3200) {
   const el = document.createElement('div');
   el.className = 'flash ' + type;

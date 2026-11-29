@@ -43,8 +43,7 @@
 <script>
 window.addEventListener('DOMContentLoaded', function () {
   function post(url, body) {
-    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
-      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d; }); });
+    return postJSON(url, body);
   }
   var list = document.getElementById('dpList');
   list.addEventListener('click', function (e) {
