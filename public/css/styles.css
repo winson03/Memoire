@@ -1585,3 +1585,5 @@ li[data-status="error"] .imp-state { color: #b24a32; }
   .sb-due { flex-wrap: wrap; margin-top: -6px; }
   .sb-due-go { width: 100%; padding-left: 50px; }
 }
+
+.sb-link { background: none; border: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }

@@ -162,9 +162,9 @@
     </div>
     <div class="sb-two">
       <div><label class="field-label" for="sbStart">Start date</label><input class="input" id="sbStart" name="start_date" type="date" required></div>
-      <div><label class="field-label" for="sbEnd">End date <em>optional</em></label><input class="input" id="sbEnd" name="end_date" type="date"></div>
+      <div><label class="field-label" for="sbEnd">End date <em id="sbEndTag">auto</em></label><input class="input" id="sbEnd" name="end_date" type="date"></div>
     </div>
-    <p class="sb-hint" id="sbHint">Leave the end date empty while it keeps renewing.</p>
+    <p class="sb-hint" id="sbHint"></p>
     <label class="field-label" for="sbRemind">Remind me</label>
     <div class="sb-remind"><input class="input" id="sbRemind" name="remind_days" type="number" min="0" max="30" value="3"><span>days before each payment</span></div>
     <div class="dialog-actions sb-actions">
@@ -272,7 +272,9 @@ window.addEventListener('DOMContentLoaded', function () {
     f('every').value = s ? s.every : 1;
     form.querySelectorAll('input[name=unit]').forEach(function (r) { r.checked = r.value === (s ? s.unit : 'month'); });
     f('start_date').value = s ? s.start_date : today;
+    endManual = !!(s && s.end_date);
     f('end_date').value = s && s.end_date ? s.end_date : '';
+    syncEnd();
     f('remind_days').value = s ? s.remind_days : 3;
     detect.textContent = ''; detect.className = 'sb-detect';
     if (s) touched = { platform: true, author: true, currency: true };
@@ -330,7 +332,46 @@ window.addEventListener('DOMContentLoaded', function () {
   f('url').addEventListener('blur', run);
 
   // Normalise a pasted link before the browser's own URL check.
+  // End date: works itself out as the end of the period you've paid for
+  // (the next renewal) and moves with the start date and billing period.
+  // Type your own date only if it stops then — that one is kept as is.
+  var endManual = false;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function occ(start, every, unit, k) {
+    var p = start.split('-').map(Number);
+    if (unit === 'day' || unit === 'week') {
+      var d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + k * every * (unit === 'week' ? 7 : 1)));
+      return d.toISOString().slice(0, 10);
+    }
+    var m = (p[1] - 1) + k * every * (unit === 'year' ? 12 : 1);
+    var y = p[0] + Math.floor(m / 12); m = m % 12;
+    var last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return y + '-' + pad2(m + 1) + '-' + pad2(Math.min(p[2], last));
+  }
+  function autoEnd() {
+    var start = f('start_date').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return '';
+    var every = Math.max(1, parseInt(f('every').value, 10) || 1);
+    var u = form.querySelector('input[name=unit]:checked'); var unit = u ? u.value : 'month';
+    for (var k = 1; k < 20000; k++) { var d = occ(start, every, unit, k); if (d > today) return d; }
+    return '';
+  }
+  var endTag = document.getElementById('sbEndTag'), hint = document.getElementById('sbHint');
+  function syncEnd() {
+    if (!endManual) f('end_date').value = autoEnd();
+    endTag.textContent = endManual ? 'set by you' : 'auto';
+    hint.innerHTML = endManual
+      ? 'It stops on this date — no payments after it. <button type="button" class="sb-link" id="sbEndAuto">Work it out for me</button>'
+      : 'The end of the period you’ve paid for. It moves on by itself each time it renews.';
+    var b = document.getElementById('sbEndAuto');
+    if (b) b.addEventListener('click', function () { endManual = false; syncEnd(); });
+  }
+  ['start_date', 'every'].forEach(function (n) { f(n).addEventListener('input', syncEnd); f(n).addEventListener('change', syncEnd); });
+  form.querySelectorAll('input[name=unit]').forEach(function (r) { r.addEventListener('change', syncEnd); });
+  f('end_date').addEventListener('input', function () { endManual = !!f('end_date').value; if (!endManual) syncEnd(); else syncEnd(); });
+
   form.addEventListener('submit', function (e) {
+    // An auto end date is just the next renewal — don't save it as a stop date.
+    if (!endManual) f('end_date').value = '';
     var u = f('url'); var v = u.value.trim();
     if (v && !/^https?:\/\//i.test(v)) u.value = 'https://' + v;
   }, true);
