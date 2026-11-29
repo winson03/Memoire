@@ -129,8 +129,13 @@ p { margin: 0; color: var(--ink-soft); line-height: 1.55; font-size: 15.5px; max
   function check() {
     if (checking) return;
     checking = true;
-    fetch('/healthz?t=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' })
-      .then(function (r) { if (r.ok) back(); })
+    // Back only when the site answers twice in a row and its stylesheet loads
+    // too — the first answers after an update can still be patchy.
+    var ok = function (u) { return fetch(u + (u.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.ok; }, function () { return false; }); };
+    ok('/healthz')
+      .then(function (a) { return a && new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return ok('/healthz'); }); })
+      .then(function (b) { return b && ok('/css/styles.css'); })
+      .then(function (c) { if (c) back(); })
       .catch(function () {})
       .then(function () { checking = false; });
   }

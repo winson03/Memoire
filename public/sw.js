@@ -3,7 +3,7 @@
 // only, show our "Your library is developing" page instead; it checks
 // /healthz every few seconds and reloads the page once the site is back.
 // Everything else (API calls, media, uploads) goes straight to the network.
-const CACHE = 'memoire-updating-v2';
+const CACHE = 'memoire-updating-v3';
 const ASSETS = ['/offline.html', '/img/logo.png', '/img/favicon-32.png'];
 
 self.addEventListener('install', (event) => {
@@ -44,6 +44,28 @@ self.addEventListener('fetch', (event) => {
         const res = await fetch(req);
         if (res.ok) return res;
       } catch (_) { /* server down: fall through to the saved copy */ }
+      return (await caches.match(url.pathname)) || fetch(req);
+    })());
+    return;
+  }
+  if (url.origin === self.location.origin && req.method === 'GET' && /^\/(css|js|img)\//.test(url.pathname)) {
+    // Styles, scripts and pictures: right after an update the first page can
+    // load while Render still answers some files with an error page — that
+    // showed a page with no styling. Retry a few times, and keep the last good
+    // copy of each file (any version) to fall back on.
+    event.respondWith((async () => {
+      for (let i = 0; i < 4; i++) {
+        try {
+          const res = await fetch(req);
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(url.pathname, copy)).catch(() => {});
+            return res;
+          }
+          if (res.status === 404) return res;
+        } catch (_) { /* not answering yet */ }
+        await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+      }
       return (await caches.match(url.pathname)) || fetch(req);
     })());
     return;

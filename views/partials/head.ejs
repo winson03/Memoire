@@ -10,7 +10,20 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/styles.css?v=<%= typeof assetVer === 'function' ? assetVer('css/styles.css') : '' %>">
+<link rel="stylesheet" href="/css/styles.css?v=<%= typeof assetVer === 'function' ? assetVer('css/styles.css') : '' %>" id="mainCss">
+<script>
+// Runs once the stylesheet has loaded or failed. Right after an update it can
+// fail (Render's error page) and leave an unstyled page — reload, at most 3x.
+(function () {
+  var l = document.getElementById('mainCss'), ok = false;
+  try { ok = !!(l.sheet && l.sheet.cssRules && l.sheet.cssRules.length); } catch (e) { ok = !!l.sheet; }
+  try {
+    if (ok) { sessionStorage.removeItem('cssRetry'); return; }
+    var n = +sessionStorage.getItem('cssRetry') || 0;
+    if (n < 3) { sessionStorage.setItem('cssRetry', n + 1); setTimeout(function () { location.reload(); }, 2000 + n * 2000); }
+  } catch (e) {}
+})();
+</script>
 <link rel="stylesheet" href="/css/theme.css?v=<%= typeof assetVer === 'function' ? assetVer('css/theme.css') : '' %>">
 </head>
 <body data-drive-direct="<%= typeof driveDirect !== 'undefined' && driveDirect ? '1' : '0' %>" data-drive-min="<%= typeof driveMinBytes !== 'undefined' ? driveMinBytes : '' %>" data-fast-preview="<%= typeof fastPreview !== 'undefined' && fastPreview ? '1' : '0' %>">
