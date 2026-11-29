@@ -3,9 +3,15 @@
   var tints = ['#C2683E', '#6F8E86', '#8A6A9E', '#B08A3E', '#5E7FA6', '#A0566A', '#6E8B4E'];
   function tint(name) { var h = 0; String(name || '?').split('').forEach(function(c){ h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return tints[h % tints.length]; }
   function initial(s) { var t = (s.platform || s.author || '?').replace(/^@/, ''); return t.charAt(0).toUpperCase(); }
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // The creator's picture when we have one, else a coloured initial.
+  function mark(s, cls) {
+    if (s.avatar) return '<span class="sb-mark has-img ' + cls + '"><img src="/subscriptions/' + s.id + '/avatar?v=' + esc(s.avatar) + '" alt="" loading="lazy" onerror="this.parentNode.classList.remove(\'has-img\');this.remove()"><i>' + esc(initial(s)) + '</i></span>';
+    return '<span class="sb-mark ' + cls + '" style="--t: ' + tint(s.platform) + ';"><i>' + esc(initial(s)) + '</i></span>';
+  }
   function per(s) { var u = s.unit; return s.every === 1 ? '/ ' + u : '/ ' + s.every + ' ' + u + 's'; }
   function soonClass(n) { return n == null ? '' : n <= 1 ? 'now' : n <= 7 ? 'soon' : ''; }
-  var editData = active.concat(ending, ended).map(function(s){ return { id: s.id, platform: s.platform, author: s.author, url: s.url, plan: s.plan, amount: s.amount, currency: s.currency, every: s.every, unit: s.unit, start_date: s.start_date, end_date: s.end_date, remind_days: s.remind_days, state: s.state, next: s.next, paid_until: s.state === 'active' ? paidUntil(s) : s.end_date }; });
+  var editData = active.concat(ending, ended).map(function(s){ return { id: s.id, platform: s.platform, author: s.author, url: s.url, plan: s.plan, amount: s.amount, currency: s.currency, every: s.every, unit: s.unit, start_date: s.start_date, end_date: s.end_date, remind_days: s.remind_days, avatar: s.avatar ? '/subscriptions/' + s.id + '/avatar?v=' + s.avatar : null, state: s.state, next: s.next, paid_until: s.state === 'active' ? paidUntil(s) : s.end_date }; });
   var first = upcoming[0];
   var commonCur = [['USD','US dollar'],['JPY','Japanese yen'],['CNY','Chinese yuan'],['MYR','Malaysian ringgit'],['EUR','Euro'],['GBP','British pound'],['SGD','Singapore dollar'],['HKD','Hong Kong dollar'],['TWD','New Taiwan dollar'],['KRW','South Korean won'],['THB','Thai baht'],['AUD','Australian dollar'],['CAD','Canadian dollar']];
   function curOptions(sel) {
@@ -75,7 +81,7 @@
                 <% upcoming.forEach(function(u){ %>
                   <li class="<%= soonClass(u.in) %>">
                     <span class="sb-tl-d"><b><%= niceDate(u.date) %></b><small><%= when(u.in) %></small></span>
-                    <span class="sb-mark sm" style="--t: <%= tint(u.sub.platform) %>;"><%= initial(u.sub) %></span>
+                    <%- mark(u.sub, 'sm') %>
                     <span class="sb-tl-n"><%= u.sub.author || u.sub.platform %><small><%= u.sub.author ? u.sub.platform : '' %><%= u.sub.plan ? (u.sub.author ? ' · ' : '') + u.sub.plan : '' %></small></span>
                     <span class="sb-amt"><%= money(u.sub.amount, u.sub.currency) %><% var h = u.sub.currency !== home ? inHome(u.sub.amount, u.sub.currency) : null; if (h) { %><small>≈ <%= h %></small><% } %></span>
                   </li>
@@ -86,7 +92,7 @@
 
           <% function row(s) { %>
             <li class="sb-row is-<%= s.state %>" data-id="<%= s.id %>">
-              <span class="sb-mark" style="--t: <%= tint(s.platform) %>;"><%= initial(s) %></span>
+              <%- mark(s, '') %>
               <span class="sb-who">
                 <b><% if (s.url) { %><a href="<%= s.url %>" target="_blank" rel="noopener noreferrer"><%= s.author || s.platform %> <span aria-hidden="true">↗</span></a><% } else { %><%= s.author || s.platform %><% } %></b>
                 <small><%= s.author ? s.platform : '' %><%= s.plan ? (s.author ? ' · ' : '') + s.plan : '' %></small>
@@ -160,7 +166,7 @@
                       <% m.items.forEach(function(p){ %>
                         <li>
                           <span class="sb-pay-d"><%= niceDate(p.date) %></span>
-                          <span class="sb-mark sm" style="--t: <%= tint(p.sub.platform) %>;"><%= initial(p.sub) %></span>
+                          <%- mark(p.sub, 'sm') %>
                           <span class="sb-tl-n"><%= p.sub.author || p.sub.platform %><small><%= p.sub.author ? p.sub.platform : '' %><%= p.plan ? (p.sub.author ? ' · ' : '') + p.plan : '' %></small></span>
                           <span class="sb-amt"><%= money(p.amount, p.currency) %><% var ph = p.currency !== home ? inHome(p.amount, p.currency) : null; if (ph) { %><small>≈ <%= ph %></small><% } %></span>
                         </li>
@@ -177,7 +183,7 @@
                       <% A.rows.forEach(function(r, i){ var rt = sumText(r.sum); %>
                         <li>
                           <span class="sb-rank"><%= i + 1 %></span>
-                          <span class="sb-mark sm" style="--t: <%= tint(r.platform || r.author) %>;"><%= (r.platform || r.author || '?').replace(/^@/, '').charAt(0).toUpperCase() %></span>
+                          <%- mark(r.sub, 'sm') %>
                           <span class="sb-tl-n"><%= r.author %><small><%= [r.platform, r.plans.join(', ')].filter(Boolean).join(' · ') %></small></span>
                           <span class="sb-acount"><%= r.count %> <%= r.count === 1 ? 'payment' : 'payments' %><small><%= niceDate(r.first) %><%= r.first !== r.last ? ' – ' + niceDate(r.last) : '' %></small></span>
                           <span class="sb-amt"><%= rt.parts %><% if (rt.conv) { %><small>≈ <%= rt.conv %></small><% } %></span>
@@ -199,8 +205,20 @@
 
 <%# Add / edit %>
 <div class="dialog-backdrop sb-dlg" id="sbForm" hidden>
-  <form class="dialog-card sb-form" method="post" action="/subscriptions" role="dialog" aria-modal="true" aria-labelledby="sbFormTitle">
-    <h3 id="sbFormTitle">Add subscription</h3>
+  <form class="dialog-card sb-form" method="post" action="/subscriptions" enctype="multipart/form-data" role="dialog" aria-modal="true" aria-labelledby="sbFormTitle">
+    <div class="sb-form-top">
+      <div class="sb-pic" id="sbPic" aria-hidden="true"><img id="sbPicImg" alt="" hidden><i id="sbPicInit">?</i></div>
+      <div class="sb-form-title">
+        <h3 id="sbFormTitle">Add subscription</h3>
+        <div class="sb-pic-acts">
+          <label class="sb-link sb-upload">Upload picture<input type="file" name="avatar_file" id="sbPicFile" accept="image/*" hidden></label>
+          <button type="button" class="sb-link sb-pic-rm" id="sbPicRm" hidden>Remove</button>
+          <span class="sb-pic-note" id="sbPicNote">Found from the link when it can be.</span>
+        </div>
+      </div>
+      <input type="hidden" name="avatar_src" id="sbPicSrc">
+      <input type="hidden" name="avatar_clear" id="sbPicClear">
+    </div>
     <label class="field-label" for="sbUrl">Link</label>
     <div class="sb-url">
       <input class="input" id="sbUrl" name="url" type="url" inputmode="url" placeholder="Paste the creator’s page, e.g. patreon.com/name" autocomplete="off">
@@ -365,8 +383,27 @@ window.addEventListener('DOMContentLoaded', function () {
   var touched = {};
   ['platform', 'author', 'currency'].forEach(function (n) { f(n).addEventListener('input', function () { touched[n] = true; }); f(n).addEventListener('change', function () { touched[n] = true; }); });
 
+  // Picture: shown from the link as soon as it's found, or an upload.
+  var pic = { img: document.getElementById('sbPicImg'), init: document.getElementById('sbPicInit'), file: document.getElementById('sbPicFile'),
+              src: document.getElementById('sbPicSrc'), clear: document.getElementById('sbPicClear'), rm: document.getElementById('sbPicRm'), note: document.getElementById('sbPicNote') };
+  function picInitial() { pic.init.textContent = ((f('author').value || f('platform').value || '?').replace(/^@/, '').charAt(0) || '?').toUpperCase(); }
+  function picShow(url, note) {
+    pic.img.hidden = !url; if (url) pic.img.src = url; else pic.img.removeAttribute('src');
+    pic.init.hidden = !!url; pic.rm.hidden = !url;
+    if (note != null) pic.note.textContent = note;
+  }
+  pic.img.addEventListener('error', function () { pic.img.hidden = true; pic.init.hidden = false; });
+  pic.file.addEventListener('change', function () {
+    var file = pic.file.files[0]; if (!file) return;
+    pic.src.value = ''; pic.clear.value = '';
+    picShow(URL.createObjectURL(file), 'Your picture — saved when you press ' + document.getElementById('sbSave').textContent + '.');
+  });
+  pic.rm.addEventListener('click', function () { pic.file.value = ''; pic.src.value = ''; pic.clear.value = '1'; picShow(null, 'No picture — the first letter shows instead.'); });
+  ['author', 'platform'].forEach(function (n) { f(n).addEventListener('input', picInitial); });
+
   function fill(s) {
     touched = {};
+    pic.file.value = ''; pic.src.value = ''; pic.clear.value = '';
     form.action = s ? '/subscriptions/' + s.id : '/subscriptions';
     document.getElementById('sbFormTitle').textContent = s ? 'Edit subscription' : 'Add subscription';
     document.getElementById('sbSave').textContent = s ? 'Save' : 'Add';
@@ -390,6 +427,8 @@ window.addEventListener('DOMContentLoaded', function () {
     f('remind_days').value = s ? s.remind_days : 3;
     detect.textContent = ''; detect.className = 'sb-detect';
     if (s) touched = { platform: true, author: true, currency: true };
+    picInitial();
+    picShow(s && s.avatar ? s.avatar : null, 'Found from the link when it can be.');
   }
   document.querySelectorAll('[data-sb-add]').forEach(function (b) { b.addEventListener('click', function () { fill(null); open(formDlg); }); });
   page.addEventListener('click', function (e) {
@@ -462,6 +501,9 @@ window.addEventListener('DOMContentLoaded', function () {
         if (d.platform && !touched.platform) f('platform').value = d.platform;
         if (d.author && !touched.author) f('author').value = d.author;
         if (d.currency && !touched.currency) setCur(f('currency'), d.currency);
+        picInitial();
+        if (d.image && !pic.file.files.length) { pic.src.value = d.image; pic.clear.value = ''; picShow(d.image, 'Picture from the link.'); }
+        else if (!d.image && !pic.file.files.length && pic.img.hidden) pic.note.textContent = 'No picture found on that page — upload one if you like.';
         var bits = [d.platform, d.author].filter(Boolean);
         detect.textContent = bits.length ? 'Found ' + bits.join(' · ') + (d.author ? '' : ' — add the name') : 'Couldn’t tell — fill it in below';
         detect.className = 'sb-detect ' + (d.author ? 'ok' : 'meh');

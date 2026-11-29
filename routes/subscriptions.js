@@ -8,6 +8,27 @@ const { ensureAuth } = require('../middleware/auth');
 const subs = require('../lib/subscriptions');
 const fx = require('../lib/fx');
 const Settings = require('../lib/settings');
+const multer = require('multer');
+const fs = require('fs');
+
+// The add/edit form can carry a picture of the creator.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+
+// After saving: an uploaded picture wins; else the one found from the link;
+// else look it up from the link when it's new or changed. Lookups run in the
+// background so saving stays instant.
+async function applyAvatar(id, req, before) {
+  const b = req.body;
+  if (req.file && /^image\//.test(req.file.mimetype)) {
+    try { await subs.saveAvatar(id, req.file.buffer, null); } catch (e) { req.flash('error', 'That picture couldn’t be read — try a JPG or PNG.'); }
+    return;
+  }
+  if (b.avatar_clear === '1') { subs.clearAvatar(id); return; }
+  const now = subs.find(id, req.user.id);
+  const src = /^https:\/\//.test(b.avatar_src || '') ? b.avatar_src : null;
+  if (src && src !== (now && now.avatar_src)) { subs.avatarFromImageUrl(id, src).catch(() => {}); return; }
+  if (now && now.url && (!now.avatar || !before || before.url !== now.url)) subs.avatarFromPage(id).catch(() => {});
+}
 
 router.use(ensureAuth);
 
@@ -17,6 +38,7 @@ const homeCurrency = (userId) => Settings.get(homeKey(userId)) || 'MYR';
 router.get('/', async (req, res, next) => {
   try {
     const now = subs.today();
+    subs.backfillAvatars(req.user.id);
     const all = subs.listFor(req.user.id).map((s) => subs.describe(s, now));
     const home = homeCurrency(req.user.id);
     const r = all.some((s) => s.currency !== home) ? await fx.rates() : null;
@@ -75,7 +97,7 @@ router.get('/', async (req, res, next) => {
       history.filter((p) => y === 'all' || p.date.startsWith(y)).forEach((p) => {
         const who = (p.sub.author || p.sub.platform || '—');
         const key = who.toLowerCase() + '|' + (p.sub.platform || '').toLowerCase();
-        const g = groups[key] || (groups[key] = { author: who, platform: p.sub.author ? p.sub.platform : '', count: 0, items: [], plans: new Set(), first: p.date, last: p.date });
+        const g = groups[key] || (groups[key] = { sub: p.sub, author: who, platform: p.sub.author ? p.sub.platform : '', count: 0, items: [], plans: new Set(), first: p.date, last: p.date });
         g.count++; g.items.push(p); if (p.plan) g.plans.add(p.plan);
         if (p.date < g.first) g.first = p.date; if (p.date > g.last) g.last = p.date;
       });
@@ -100,10 +122,11 @@ router.get('/detect', async (req, res) => {
   res.json(r);
 });
 
-router.post('/', (req, res) => {
+router.post('/', upload.single('avatar_file'), async (req, res) => {
   const { data, error } = subs.clean(req.body);
   if (error) { req.flash('error', error); return res.redirect('/subscriptions'); }
-  subs.create(req.user.id, data);
+  const id = subs.create(req.user.id, data);
+  await applyAvatar(Number(id), req, null);
   subs.remind();
   req.flash('info', `Added ${subs.title(data)}.`);
   res.redirect('/subscriptions');
@@ -115,12 +138,21 @@ router.post('/currency', (req, res) => {
   res.redirect('/subscriptions');
 });
 
-router.post('/:id', (req, res) => {
+router.get('/:id/avatar', (req, res) => {
+  const s = subs.find(parseInt(req.params.id, 10), req.user.id);
+  if (!s || !s.avatar || !fs.existsSync(subs.avatarPath(s.avatar))) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=31536000, immutable');
+  res.type('image/webp').sendFile(subs.avatarPath(s.avatar));
+});
+
+router.post('/:id', upload.single('avatar_file'), async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  if (!subs.find(id, req.user.id)) return res.status(404).send('Not found');
+  const before = subs.find(id, req.user.id);
+  if (!before) return res.status(404).send('Not found');
   const { data, error } = subs.clean(req.body);
   if (error) { req.flash('error', error); return res.redirect('/subscriptions'); }
   subs.update(id, req.user.id, data);
+  await applyAvatar(id, req, before);
   subs.remind();
   req.flash('info', 'Saved.');
   res.redirect('/subscriptions');
