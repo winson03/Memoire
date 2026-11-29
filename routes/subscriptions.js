@@ -54,8 +54,38 @@ router.get('/', async (req, res, next) => {
     upcoming.sort((a, b) => a.date.localeCompare(b.date) || a.sub.id - b.sub.id);
     const next30 = sumBy(upcoming.map((u) => u.sub), (s) => s.amount);
 
+    // History: every payment made (old plans at their old price), newest first,
+    // and per author per year.
+    const history = [];
+    all.forEach((s) => subs.payments(s, now).forEach((p) => history.push({ ...p, sub: s })));
+    history.sort((a, b) => b.date.localeCompare(a.date) || a.sub.id - b.sub.id);
+    const years = [...new Set(history.map((p) => p.date.slice(0, 4)))].sort().reverse();
+    const months = [];
+    history.forEach((p) => {
+      const key = p.date.slice(0, 7);
+      let m = months[months.length - 1];
+      if (!m || m.key !== key) { m = { key, year: key.slice(0, 4), label: new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(key + '-01T00:00:00Z')), items: [] }; months.push(m); }
+      m.items.push(p);
+    });
+    months.forEach((m) => { m.sum = sumBy(m.items.map((p) => ({ currency: p.currency, amount: p.amount })), (x) => x.amount); });
+    // Per author per year, plus an "all years" view.
+    const byAuthor = {};
+    ['all'].concat(years).forEach((y) => {
+      const groups = {};
+      history.filter((p) => y === 'all' || p.date.startsWith(y)).forEach((p) => {
+        const who = (p.sub.author || p.sub.platform || '—');
+        const key = who.toLowerCase() + '|' + (p.sub.platform || '').toLowerCase();
+        const g = groups[key] || (groups[key] = { author: who, platform: p.sub.author ? p.sub.platform : '', count: 0, items: [], plans: new Set(), first: p.date, last: p.date });
+        g.count++; g.items.push(p); if (p.plan) g.plans.add(p.plan);
+        if (p.date < g.first) g.first = p.date; if (p.date > g.last) g.last = p.date;
+      });
+      const rows = Object.values(groups).map((g) => ({ ...g, plans: [...g.plans], sum: sumBy(g.items, (x) => x.amount) }));
+      rows.sort((a, b) => (b.sum.total || 0) - (a.sum.total || 0) || b.count - a.count);
+      byAuthor[y] = { rows, sum: sumBy(history.filter((p) => y === 'all' || p.date.startsWith(y)), (x) => x.amount) };
+    });
+
     res.render('subscriptions', {
-      now, home, active, ending, ended, upcoming, monthly, next30,
+      now, home, active, ending, ended, upcoming, monthly, next30, months, years, byAuthor,
       ratesDate: r && r.updated ? r.updated.replace(/ \d\d:\d\d:\d\d.*$/, '') : null,
       inHome: (amt, cur) => { const v = conv(amt, cur); return v == null ? null : subs.money(v, home); },
       money: subs.money, niceDate: (d) => subs.niceDate(d, now), when: subs.when, units: subs.UNITS,
@@ -102,6 +132,17 @@ router.post('/:id/cancel', (req, res) => {
   if (!s || !subs.cancel(id, req.user.id, req.body.end_date)) return res.status(404).send('Not found');
   subs.remind();
   req.flash('info', `Cancelled ${subs.title(s)} — no more payment reminders.`);
+  res.redirect('/subscriptions');
+});
+
+router.post('/:id/renew', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const s = subs.find(id, req.user.id);
+  if (!s) return res.status(404).send('Not found');
+  const r = subs.renew(id, req.user.id, req.body);
+  if (r.error) { req.flash('error', r.error); return res.redirect('/subscriptions'); }
+  subs.remind();
+  req.flash('info', req.body.mode === 'change' ? `New plan saved for ${subs.title(s)}.` : `${subs.title(s)} is renewing again.`);
   res.redirect('/subscriptions');
 });
 

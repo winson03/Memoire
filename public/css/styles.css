@@ -1528,7 +1528,7 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .sb-form .input { margin-bottom: 14px; }
 .sb-form .field-label em { font-style: normal; font-weight: 500; text-transform: none; letter-spacing: 0; color: rgba(58,50,42,0.4); }
 .sb-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.sb-money { grid-template-columns: 1fr 120px; }
+.sb-money { grid-template-columns: 1fr 210px; }
 .sb-cur-in { text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
 .sb-url { position: relative; }
 .sb-url .input { margin-bottom: 6px; }
@@ -1578,7 +1578,7 @@ li[data-status="error"] .imp-state { color: #b24a32; }
   .sb-row { grid-template-columns: 36px minmax(0, 1fr) auto; }
   .sb-acts .sb-btn { flex: 1; }
   .sb-two { grid-template-columns: 1fr; gap: 0; }
-  .sb-money { grid-template-columns: 1fr 100px; gap: 10px; }
+  .sb-money { grid-template-columns: 1fr 1fr; gap: 10px; }
   .sb-seg span { font-size: 12.5px; padding: 8px 2px; }
   .sb-form { padding: 22px 18px; }
   .sb-dlg { padding: 12px; }
@@ -1587,3 +1587,44 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 }
 
 .sb-link { background: none; border: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Subscriptions: status, plan changes, history */
+.sb-cur-sel { appearance: auto; }
+.sb-home .sb-cur-sel { max-width: 170px; padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(58,50,42,0.14); background: rgba(255,255,255,0.7); font: 600 12.5px/1.3 inherit; color: var(--ink); }
+.sb-status-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.sb-status-row .field-label { margin: 0; }
+.sb-seg-sm { flex: 0 1 260px; margin-bottom: 0; }
+.sb-change { margin: 14px 0 0 !important; font-size: 13px !important; color: rgba(58,50,42,0.6) !important; }
+.sb-rn-body { margin-bottom: 16px !important; }
+.sb-rn-pick { margin-bottom: 16px; }
+.sb-rn-pick[hidden], #sbRnFields[hidden] { display: none; }
+
+.sb-hist-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.sb-hist-head .sb-h { margin: 0; }
+.sb-tabs { flex: 0 0 auto; margin: 0; min-width: 240px; }
+.sb-years { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.sb-month { margin-bottom: 14px; }
+.sb-month[hidden], .sb-auth[hidden], [data-pane][hidden] { display: none; }
+.sb-month-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 4px 6px; }
+.sb-month-h b { font-family: var(--head-font); font-weight: 500; font-size: 17px; color: var(--ink); }
+.sb-month-h span { font-size: 13.5px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+.sb-month-h small { font-weight: 500; color: rgba(58,50,42,0.5); }
+.sb-pay, .sb-arows { list-style: none; margin: 0; padding: 2px 0; border-radius: 14px; background: rgba(255,253,249,0.6); border: 1px solid rgba(58,50,42,0.07); }
+.sb-pay li, .sb-arows li { display: grid; gap: 12px; align-items: center; padding: 9px 14px; }
+.sb-pay li { grid-template-columns: 96px 32px minmax(0, 1fr) auto; }
+.sb-arows li { grid-template-columns: 22px 32px minmax(0, 1fr) auto auto; }
+.sb-pay li + li, .sb-arows li + li { border-top: 1px solid rgba(58,50,42,0.06); }
+.sb-pay-d { font-size: 13.5px; font-weight: 600; color: rgba(58,50,42,0.75); }
+.sb-rank { font-size: 12px; font-weight: 700; color: rgba(58,50,42,0.4); text-align: right; }
+.sb-acount { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; font-weight: 600; color: rgba(58,50,42,0.75); white-space: nowrap; }
+.sb-acount small { font-size: 11.5px; font-weight: 400; color: rgba(58,50,42,0.5); }
+.sb-atotal { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 14px 0; font-size: 13px; color: rgba(58,50,42,0.6); }
+.sb-atotal b { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+.sb-atotal small { font-weight: 500; font-size: 12.5px; color: rgba(58,50,42,0.5); }
+@media (max-width: 760px) {
+  .sb-pay li { grid-template-columns: 64px minmax(0, 1fr) auto; }
+  .sb-pay li .sb-mark { display: none; }
+  .sb-arows li { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .sb-arows .sb-rank, .sb-arows .sb-acount { display: none; }
+  .sb-tabs { width: 100%; }
+}
