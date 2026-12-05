@@ -14,7 +14,7 @@
   function name(s) { return s.author || s.platform || 'Subscription'; }
   function per(s) { return s.every === 1 ? '/ ' + s.unit : '/ ' + s.every + ' ' + s.unit + 's'; }
   function soon(n) { return n == null ? '' : n <= 3 ? 'now' : n <= 7 ? 'soon' : ''; }
-  var commonCur = [['USD','US dollar'],['JPY','Japanese yen'],['CNY','Chinese yuan'],['MYR','Malaysian ringgit'],['EUR','Euro'],['GBP','British pound'],['SGD','Singapore dollar'],['HKD','Hong Kong dollar'],['TWD','New Taiwan dollar'],['KRW','South Korean won'],['THB','Thai baht'],['AUD','Australian dollar'],['CAD','Canadian dollar']];
+  var commonCur = [['MYR','Malaysian ringgit'],['USD','US dollar'],['JPY','Japanese yen'],['CNY','Chinese yuan'],['EUR','Euro'],['GBP','British pound'],['SGD','Singapore dollar'],['HKD','Hong Kong dollar'],['TWD','New Taiwan dollar'],['KRW','South Korean won'],['THB','Thai baht'],['AUD','Australian dollar'],['CAD','Canadian dollar']];
   function curOptions(sel, short) {
     var has = commonCur.some(function(c){ return c[0] === sel; });
     return '<optgroup label="Common">' + commonCur.map(function(c){ return '<option value="' + c[0] + '"' + (c[0] === sel ? ' selected' : '') + '>' + c[0] + (short ? '' : ' · ' + c[1]) + '</option>'; }).join('') + '</optgroup>' +
@@ -66,7 +66,7 @@
             <p class="st-sent">
               I pay
               <span class="st-slot"><input id="stAmount" name="amount" inputmode="decimal" placeholder="0.00" required pattern="[0-9]+([.,][0-9]+)*" title="A number, like 5 or 4.99" aria-label="Amount per payment" size="6"></span>
-              <span class="st-slot st-sel"><select id="stCurrency" name="currency" required data-cur data-short aria-label="Currency"><%- curOptions('USD', true) %></select></span>
+              <span class="st-slot st-sel"><select id="stCurrency" name="currency" required data-cur data-short aria-label="Currency"><%- curOptions('MYR', true) %></select></span>
               <span class="st-slot st-sel"><select id="stPeriod" aria-label="How often">
                 <option value="1|week">every week</option>
                 <option value="1|month" selected>every month</option>
@@ -323,7 +323,7 @@
       <input class="input" id="sbRnPlan" name="plan" placeholder="e.g. Tier 3" autocomplete="off">
       <div class="sb-two sb-money">
         <div><label class="field-label" for="sbRnAmount">Amount per payment</label><input class="input" id="sbRnAmount" name="amount" inputmode="decimal" required pattern="[0-9]+([.,][0-9]+)*" autocomplete="off"></div>
-        <div><label class="field-label" for="sbRnCur">Currency</label><select class="input sb-cur-sel" id="sbRnCur" name="currency" required data-cur><%- curOptions('USD') %></select></div>
+        <div><label class="field-label" for="sbRnCur">Currency</label><select class="input sb-cur-sel" id="sbRnCur" name="currency" required data-cur><%- curOptions('MYR') %></select></div>
       </div>
       <label class="field-label" for="sbRnEvery">Billed every</label>
       <div class="sb-every">
@@ -449,7 +449,7 @@ window.addEventListener('DOMContentLoaded', function () {
   pic.rm.addEventListener('click', function () { pic.file.value = ''; pic.src.value = ''; pic.clear.value = '1'; picShow(null); });
 
   function reset() {
-    f.author.value = ''; f.platform.value = ''; f.plan.value = ''; f.amount.value = ''; setCur(f.currency, 'USD');
+    f.author.value = ''; f.platform.value = ''; f.plan.value = ''; f.amount.value = ''; setCur(f.currency, 'MYR');
     f.start.value = today; f.remind.value = 3; f.status.value = 'active'; endManual = false; f.end.value = '';
     pic.file.value = ''; pic.src.value = ''; pic.clear.value = ''; picShow(null);
     setPeriod(1, 'month');
