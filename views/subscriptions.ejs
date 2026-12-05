@@ -43,7 +43,7 @@
         <form class="st-form" id="stForm" method="post" action="/subscriptions" enctype="multipart/form-data" autocomplete="off">
           <label class="st-paste" for="stUrl">
             <span class="st-paste-ic" aria-hidden="true">＋</span>
-            <input id="stUrl" name="url" type="text" inputmode="url" placeholder="Paste a creator link to add a subscription…" spellcheck="false">
+            <input id="stUrl" name="url" type="text" inputmode="url" placeholder="Paste a link or type a name — a creator, or an app like Netflix…" spellcheck="false">
             <span class="st-detect" id="stDetect" aria-live="polite"></span>
             <button type="button" class="btn btn-accent st-paste-go" id="stOpen">Add</button>
           </label>
@@ -53,7 +53,7 @@
               <div class="st-pic" id="stPic"><i id="stPicInit">?</i><img id="stPicImg" alt="" hidden></div>
               <div class="st-who">
                 <span class="st-mode" id="stMode">New subscription</span>
-                <input class="st-name" id="stAuthor" name="author" placeholder="Creator’s name" aria-label="Creator’s name">
+                <input class="st-name" id="stAuthor" name="author" placeholder="Name" aria-label="Name">
                 <div class="st-meta">
                   <input class="st-plat" id="stPlatform" name="platform" list="sbPlatforms" placeholder="Platform" aria-label="Platform">
                   <span aria-hidden="true">·</span>
@@ -122,7 +122,7 @@
         <% if (!all.length) { %>
           <div class="empty st-empty">
             <div class="et">No subscriptions yet</div>
-            <div class="eh">Paste a creator’s link above. We fill in the name, picture and usual currency, and remind you before every payment.</div>
+            <div class="eh">Paste a link above, or just type a name — a creator you support or an app you pay for. From a link we fill in the name and picture, and you get a reminder before every payment.</div>
           </div>
         <% } else { %>
 
@@ -130,7 +130,7 @@
         <section class="st-card st-say">
           <p>
             <% if (active.length) { %>
-              You support <b><%= active.length %> <%= active.length === 1 ? 'creator' : 'creators' %></b> for about <b><%= homeMoney(monthly.total) %></b> a month.
+              You pay for <b><%= active.length %> <%= active.length === 1 ? 'subscription' : 'subscriptions' %></b>, about <b><%= homeMoney(monthly.total) %></b> a month.
               <% if (first) { %>Next is <b><%= name(first.sub) %></b>, <%= money(first.sub.amount, first.sub.currency) %> on <%= niceDate(first.date) %> (<%= when(first.in) %>).<% } %>
             <% } else { %>
               Nothing is renewing right now.
@@ -198,12 +198,12 @@
                         <button type="button" data-edit="<%= s.id %>">Edit</button>
                         <% if (s.state === 'active') { %>
                           <button type="button" data-change="<%= s.id %>">Change plan from a date…</button>
-                          <% if (s.url) { %><a href="<%= s.url %>" target="_blank" rel="noopener noreferrer">Open creator page ↗</a><% } %>
+                          <% if (s.url) { %><a href="<%= s.url %>" target="_blank" rel="noopener noreferrer">Open page ↗</a><% } %>
                           <button type="button" class="red" data-cancel="<%= s.id %>">Cancel subscription…</button>
                         <% } else { %>
                           <button type="button" data-renew="<%= s.id %>" data-pick="same">Resubscribe — same plan</button>
                           <button type="button" data-renew="<%= s.id %>" data-pick="new">Resubscribe — new plan…</button>
-                          <% if (s.url) { %><a href="<%= s.url %>" target="_blank" rel="noopener noreferrer">Open creator page ↗</a><% } %>
+                          <% if (s.url) { %><a href="<%= s.url %>" target="_blank" rel="noopener noreferrer">Open page ↗</a><% } %>
                           <button type="button" class="red" data-delete="<%= s.id %>">Delete</button>
                         <% } %>
                       </span>
@@ -280,7 +280,7 @@
                     </div>
                   <% }) %>
                   <% if (!A.rows.length) { %><p class="st-quiet">No payments in <%= y %>.</p><% } %>
-                  <div class="st-atotal"><span><%= y === 'all' ? 'All years' : y %> · <%= A.rows.length %> <%= A.rows.length === 1 ? 'creator' : 'creators' %></span><b class="num"><%= homeMoney(A.sum.total) %></b></div>
+                  <div class="st-atotal"><span><%= y === 'all' ? 'All years' : y %> · <%= A.rows.length %> <%= A.rows.length === 1 ? 'name' : 'names' %></span><b class="num"><%= homeMoney(A.sum.total) %></b></div>
                 </div>
               <% }) %>
             </div>
@@ -477,15 +477,24 @@ window.addEventListener('DOMContentLoaded', function () {
     comp.hidden = true; form.classList.remove('open'); editing = null; url.value = ''; last = ''; detect.textContent = ''; detect.className = 'st-detect';
     form.action = '/subscriptions';
   }
-  $('stOpen').addEventListener('click', function () { openComp(editing); if (url.value.trim()) run(); else f.author.focus(); });
+  // Not a link (e.g. "Netflix", "Google One")? It's the name.
+  function isLink(v) { return /^https?:\/\//i.test(v) || (!/\s/.test(v) && /\.[a-z]{2,}/i.test(v)); }
+  function go() {
+    var v = url.value.trim();
+    openComp(editing);
+    if (v && !isLink(v)) { f.author.value = v; touched.author = true; url.value = ''; last = ''; detect.textContent = ''; sync(); f.amount.focus(); }
+    else if (v) run();
+    else f.author.focus();
+  }
+  $('stOpen').addEventListener('click', go);
   $('stClose').addEventListener('click', closeComp);
-  url.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); openComp(editing); run(); } });
+  url.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
 
   // Paste a link → name, platform, picture and the usual currency.
   var timer = null, last = '';
   function run() {
     var v = url.value.trim();
-    if (!v || v === last || !/\.[a-z]{2,}/i.test(v)) return;
+    if (!v || v === last || !isLink(v)) return;
     last = v; if (comp.hidden) openComp(null);
     detect.textContent = 'Looking…'; detect.className = 'st-detect busy';
     fetch('/subscriptions/detect?url=' + encodeURIComponent(v), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
@@ -497,7 +506,7 @@ window.addEventListener('DOMContentLoaded', function () {
         if (d.author && !touched.author) f.author.value = d.author;
         if (d.currency && !touched.currency) setCur(f.currency, d.currency);
         if (d.image && !pic.file.files.length) { pic.src.value = d.image; pic.clear.value = ''; picShow(d.image); }
-        detect.textContent = d.author ? '✓ Found on ' + (d.platform || 'the page') : d.platform ? d.platform + ' · add the name' : 'Fill in the name below';
+        detect.textContent = d.service ? (d.author ? '✓ ' + d.author : 'Add the name below') : d.author ? '✓ Found on ' + (d.platform || 'the page') : d.platform ? d.platform + ' · add the name' : 'Fill in the name below';
         detect.className = 'st-detect ' + (d.author ? 'ok' : 'meh');
         sync();
         if (!f.amount.value) f.amount.focus();
@@ -508,8 +517,10 @@ window.addEventListener('DOMContentLoaded', function () {
   url.addEventListener('paste', function () { clearTimeout(timer); timer = setTimeout(run, 30); });
 
   form.addEventListener('submit', function (e) {
-    if (!f.author.value.trim() && !f.platform.value.trim()) { e.preventDefault(); showToast('Add the creator’s name or platform', 'error'); f.author.focus(); return; }
-    var v = url.value.trim(); if (v && !/^https?:\/\//i.test(v)) url.value = 'https://' + v;
+    var v = url.value.trim();
+    if (v && !isLink(v)) { if (!f.author.value.trim()) f.author.value = v; url.value = ''; }
+    else if (v && !/^https?:\/\//i.test(v)) url.value = 'https://' + v;
+    if (!f.author.value.trim() && !f.platform.value.trim()) { e.preventDefault(); showToast('Add a name', 'error'); f.author.focus(); return; }
     if (!endManual && !cancelled()) f.end.value = '';
     var p = period(); f.every.value = p.every; f.unit.value = p.unit;
   });
