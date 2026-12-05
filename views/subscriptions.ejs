@@ -400,7 +400,7 @@
     }).catch(function () {})
       .then(function () { return postJSON('/push/test', {}); })
       .then(function (d) {
-        if (d.sent) showToast('Sent “check 2 of 2” through the server. If neither pop-up appeared, notifications for Chrome are off in your computer’s or phone’s settings (Mac: System Settings → Notifications → Google Chrome), or Focus / Do Not Disturb is on.', 'success', 12000);
+        if (d.sent) showToast('Two test pop-ups sent (“check 1” and “check 2”). Nothing appeared? The site is allowed — so turn on Google Chrome in your Mac’s System Settings → Notifications, and turn off Focus.', 'success', 12000);
         else if (!d.devices) showToast('This account has no device turned on — press Turn off, then Turn on again.', 'error', 8000);
         else showToast('The push service refused it' + (d.errors && d.errors[0] && d.errors[0].status ? ' (' + d.errors[0].status + ')' : '') + ' — press Turn off, then Turn on again.', 'error', 10000);
       })
