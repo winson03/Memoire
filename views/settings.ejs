@@ -25,7 +25,7 @@
             <div>
               <h4 style="margin:0 0 6px;font-size:15px;">Google Drive</h4>
               <p style="margin:0;color:rgba(58,50,42,0.5);font-size:14px;line-height:1.5;max-width:520px;">
-                Videos over <%= driveMinMb %> MB are stored in Google Drive.
+                New photos, videos and PDFs are stored in Google Drive. Telegram keeps only the daily database backup.
                 <% if (driveStatus.connected && driveStatus.user) { %>
                   Connected as <strong style="font-weight:600;"><%= driveStatus.user %></strong> — they land in a “Mémoire videos” folder in that account’s Drive.
                 <% } else if (driveStatus.configured && driveStatus.reason) { %>
