@@ -1718,6 +1718,13 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .st-empty { padding: 50px 20px; }
 
 /* Summary sentence */
+.st-push { display: flex; align-items: center; gap: 14px; padding: 12px 18px; flex-wrap: wrap; }
+.st-push-ic { width: 36px; height: 36px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(194,104,62,0.12); color: var(--accent); }
+.st-push-txt { flex: 1 1 260px; margin: 0; font-size: 14px; line-height: 1.45; color: rgba(58,50,42,0.75); }
+.st-push-txt b { color: var(--ink); font-weight: 600; }
+.st-push-act { display: flex; align-items: center; gap: 14px; }
+.st-push-act .btn { padding: 9px 16px; border-radius: 10px; font-size: 13.5px; }
+.st-push[hidden] { display: none !important; }
 .st-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 22px; align-items: center; padding: 20px 24px; }
 .st-say p { margin: 0; font-family: var(--head-font); font-size: 22px; line-height: 1.4; color: var(--ink); text-wrap: balance; }
 .st-say p b { font-weight: 600; color: #A9542E; }

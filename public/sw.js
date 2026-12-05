@@ -88,3 +88,28 @@ self.addEventListener('fetch', (event) => {
     }
   })());
 });
+
+// ── Notifications (subscription reminders), even when Mémoire is closed ──────
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (_) { d = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(d.title || 'Mémoire', {
+    body: d.body || '',
+    icon: d.icon || '/img/icon-192.png',
+    badge: '/img/favicon-32.png',
+    tag: d.tag || undefined,
+    renotify: !!d.tag,
+    data: { url: d.url || '/subscriptions' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '/subscriptions', self.location.origin).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const same = wins.find((w) => w.url.startsWith(self.location.origin));
+    if (same) { await same.focus(); if ('navigate' in same) return same.navigate(url); return null; }
+    return self.clients.openWindow(url);
+  })());
+});
