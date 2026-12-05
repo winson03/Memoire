@@ -390,8 +390,20 @@
         .then(function () { showToast('Pop-up reminders are on — a test is on its way.', 'success'); on.disabled = false; on.textContent = 'Turn on'; state(); });
     }).catch(function (e) { on.disabled = false; on.textContent = 'Turn on'; showToast(e.message || 'Couldn’t turn them on', 'error'); state(); });
   });
+  // Two checks: a pop-up made right here (can this Mac/phone show one at all?),
+  // then a real one sent through the server (the way reminders arrive).
   test.addEventListener('click', function () {
-    postJSON('/push/test', {}).then(function (d) { showToast(d.sent ? 'Test sent — it should pop up in a moment.' : 'No device got it — try Turn off, then Turn on again.', d.sent ? 'success' : 'error'); })
+    reg().then(function (r) {
+      return r.update().catch(function () {}).then(function () {
+        return r.showNotification('Mémoire · check 1 of 2', { body: 'This device can show Mémoire pop-ups.', icon: '/img/icon-192.png', tag: 'local-check' });
+      });
+    }).catch(function () {})
+      .then(function () { return postJSON('/push/test', {}); })
+      .then(function (d) {
+        if (d.sent) showToast('Sent “check 2 of 2” through the server. If neither pop-up appeared, notifications for Chrome are off in your computer’s or phone’s settings (Mac: System Settings → Notifications → Google Chrome), or Focus / Do Not Disturb is on.', 'success', 12000);
+        else if (!d.devices) showToast('This account has no device turned on — press Turn off, then Turn on again.', 'error', 8000);
+        else showToast('The push service refused it' + (d.errors && d.errors[0] && d.errors[0].status ? ' (' + d.errors[0].status + ')' : '') + ' — press Turn off, then Turn on again.', 'error', 10000);
+      })
       .catch(function (e) { showToast(e.message, 'error'); });
   });
   off.addEventListener('click', function () {

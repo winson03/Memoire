@@ -21,8 +21,8 @@ router.post('/unsubscribe', (req, res) => {
 });
 
 router.post('/test', async (req, res) => {
-  const n = await push.send(req.user.id, { title: 'Mémoire', body: 'Notifications are on. You’ll get a reminder here before each subscription payment.', url: '/subscriptions', tag: 'test' });
-  res.json({ ok: n > 0, sent: n });
+  const n = await push.send(req.user.id, { title: 'Mémoire · check 2 of 2', body: 'Sent through the server — reminders will arrive like this, even when Mémoire is closed.', url: '/subscriptions', tag: 'test' });
+  res.json({ ok: n > 0, ...push.send.last });
 });
 
 module.exports = router;
