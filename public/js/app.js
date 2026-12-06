@@ -531,20 +531,24 @@ const UploadQueue = (() => {
   async function store(name, mode) { const d = await idb(); return d.transaction(name, mode).objectStore(name); }
   const getAll = async (name) => { try { return await done((await store(name, 'readonly')).getAll()); } catch (_) { return []; } };
 
-  async function addBatch(bookId, title, entries) {
+  // meta: { kind: 'story', bookId } or { kind: 'gallery', folderId } plus a
+  // title and the page to open from the tray.
+  async function addAny(meta, entries) {
     try {
       const d = await idb();
       const id = 'b' + Date.now() + Math.random().toString(36).slice(2, 6);
       await new Promise((resolve, reject) => {
         const t = d.transaction(['files', 'batches'], 'readwrite');
-        t.objectStore('batches').put({ id, bookId, title, total: entries.length, done: 0, created: Date.now(), notified: false, refs: entries.map((e) => e.ref) });
-        entries.forEach((e, idx) => t.objectStore('files').put({ ref: e.ref, batch: id, bookId, idx, name: e.file.name, type: e.file.type, size: e.file.size, blob: e.file, setTitle: e.setTitle || '' }));
+        t.objectStore('batches').put({ id, ...meta, total: entries.length, done: 0, created: Date.now(), notified: false, refs: entries.map((e) => e.ref) });
+        entries.forEach((e, idx) => t.objectStore('files').put({ ref: e.ref, batch: id, kind: meta.kind, bookId: meta.bookId || null, folderId: meta.folderId || '', idx, name: e.file.name, type: e.file.type, size: e.file.size, blob: e.file, setTitle: e.setTitle || '' }));
         t.oncomplete = resolve; t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
       });
       kick();
       return id;
-    } catch (_) { return null; } // storage full or blocked: this page just uploads as before
+    } catch (_) { return null; } // storage full or blocked: the page uploads as before
   }
+  const addBatch = (bookId, title, entries) => addAny({ kind: 'story', bookId, title, href: '/editor?id=' + bookId }, entries);
+  const addLibraryBatch = (folderId, title, entries, href) => addAny({ kind: 'gallery', folderId: folderId || '', title, href: href || (folderId ? '/library?folder=' + folderId : '/library') }, entries);
 
   async function markDone(ref) {
     try {
@@ -577,60 +581,96 @@ const UploadQueue = (() => {
     try { const cur = JSON.parse(localStorage.getItem(LOCK) || 'null'); if (cur && cur.id === TAB) localStorage.removeItem(LOCK); } catch (_) { /* ignore */ }
   });
 
-  // ── Background worker: one file at a time, in order.
-  let working = false, wakeTimer = null, currentSent = 0;
+  // ── Background worker: two files at a time, in the order picked. Photos and
+  // videos go straight to Google Drive when it's connected (as the pages do),
+  // anything else through the server. Each finished file is announced with a
+  // 'memoire:uploaded' event so the page that's open can show it right away.
+  const inflight = new Map(); // ref → bytes sent so far
+  let picking = false, wakeTimer = null, beat = null;
+  const sentNow = () => { let n = 0; inflight.forEach((v) => { n += v; }); return n; };
   function kick() { clearTimeout(wakeTimer); wakeTimer = setTimeout(work, 400); }
-  function send(rec) {
+  function viaServer(rec, file) {
     return new Promise((resolve) => {
       const fd = new FormData();
-      fd.append('file', rec.blob, rec.name);
-      fd.append('label', rec.name.replace(/\.[^.]+$/, ''));
+      fd.append('file', file, rec.name);
       fd.append('upload_ref', rec.ref);
-      if (rec.setTitle) fd.append('set_title', rec.setTitle);
+      if (rec.kind === 'gallery') { if (rec.folderId) fd.append('folder_id', rec.folderId); }
+      else { fd.append('label', rec.name.replace(/\.[^.]+$/, '')); if (rec.setTitle) fd.append('set_title', rec.setTitle); }
       const x = new XMLHttpRequest();
-      x.open('POST', `/stories/${rec.bookId}/media`);
-      x.upload.onprogress = (e) => { currentSent = e.loaded || 0; };
-      x.onload = () => resolve(x.status);
-      x.onerror = () => resolve(0);
+      x.open('POST', rec.kind === 'gallery' ? '/gallery' : `/stories/${rec.bookId}/media`);
+      x.upload.onprogress = (e) => { inflight.set(rec.ref, e.loaded || 0); };
+      x.onload = () => { let data = null; try { data = JSON.parse(x.responseText); } catch (_) { /* not json */ } resolve({ status: x.status, data }); };
+      x.onerror = () => resolve({ status: 0 });
       x.send(fd);
     });
   }
-  async function work() {
-    if (working || paused) return;
-    const next = (await getAll('files')).filter((f) => !claimed.has(f.ref)).sort((a, b) => (a.batch === b.batch ? a.idx - b.idx : a.batch < b.batch ? -1 : 1))[0];
-    if (!next) { render(); return; }
-    if (!lead()) { wakeTimer = setTimeout(work, 4000); render(); return; }
-    working = true; currentSent = 0;
-    const beat = setInterval(lead, 3000);
+  async function send(rec) {
+    const file = rec.blob instanceof File ? rec.blob : new File([rec.blob], rec.name, { type: rec.type });
+    if (typeof wantsDriveDirect === 'function' && wantsDriveDirect(file)) {
+      try {
+        const df = await uploadToDrive(file, (sent) => inflight.set(rec.ref, sent || 0));
+        const r = await fetch(rec.kind === 'gallery' ? '/gallery/register-drive' : `/stories/${rec.bookId}/media/register-drive`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ drive_id: df.id, file_name: rec.name, mime: rec.type, upload_ref: rec.ref, folder_id: rec.folderId || '', label: rec.name.replace(/\.[^.]+$/, ''), set_title: rec.setTitle || '' }),
+        });
+        let data = null; try { data = await r.json(); } catch (_) { /* not json */ }
+        return { status: r.status, data };
+      } catch (_) { inflight.set(rec.ref, 0); /* Drive refused: send it through the server instead */ }
+    }
+    return viaServer(rec, file);
+  }
+  async function finishBatch(b) {
+    b.notified = true;
+    try { await done((await store('batches', 'readwrite')).put(b)); } catch (_) { /* ignore */ }
+    const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    let n = null;
+    if (b.kind === 'gallery') { if (b.total > 1) n = await post('/gallery/notify-complete', { count: b.total }); }
+    else {
+      if (b.refs && b.refs.length > 1) await post(`/stories/${b.bookId}/media/order-refs`, { refs: b.refs });
+      if (b.total > 1) n = await post(`/stories/${b.bookId}/media/notify-complete`, { count: b.total });
+    }
+    if (n && n.notification) bumpBell(n.notification.message, n.notification.href);
+    window.dispatchEvent(new CustomEvent('memoire:batch-done', { detail: { id: b.id, kind: b.kind || 'story', bookId: b.bookId, folderId: b.folderId || '', total: b.total } }));
+  }
+  async function run(rec) {
+    inflight.set(rec.ref, 0);
+    if (!beat) beat = setInterval(lead, 3000);
     render();
     try {
-      const status = await send(next);
+      const { status, data } = await send(rec);
       if (status >= 200 && status < 300) {
-        await markDone(next.ref);
-        const b = (await getAll('batches')).find((x) => x.id === next.batch);
-        if (b && b.finished && !b.notified) {
-          b.notified = true;
-          try { await done((await store('batches', 'readwrite')).put(b)); } catch (_) { /* ignore */ }
-          if (b.refs && b.refs.length > 1) fetch(`/stories/${b.bookId}/media/order-refs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refs: b.refs }) }).catch(() => {});
-          if (b.total > 1) fetch(`/stories/${b.bookId}/media/notify-complete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: b.total }) }).catch(() => {});
-        }
-      } else if (status === 403 || status === 404 || status === 400) {
-        await markDone(next.ref); // its story is gone or the file was refused: drop it
+        await markDone(rec.ref);
+        window.dispatchEvent(new CustomEvent('memoire:uploaded', { detail: { kind: rec.kind || 'story', bookId: rec.bookId, folderId: rec.folderId || '', ref: rec.ref, data } }));
+        const b = (await getAll('batches')).find((x) => x.id === rec.batch);
+        if (b && b.finished && !b.notified) await finishBatch(b);
+      } else if (status === 403 || status === 404 || status === 400 || status === 413) {
+        await markDone(rec.ref); // its story is gone or the file was refused: drop it
       } else {
         // Offline or a server error: try again shortly, up to 3 times for a
         // file the server keeps refusing (then it's dropped).
         if (status >= 500) {
-          next.attempts = (next.attempts || 0) + 1;
-          if (next.attempts >= 3) await markDone(next.ref);
-          else { try { await done((await store('files', 'readwrite')).put(next)); } catch (_) { /* ignore */ } }
+          rec.attempts = (rec.attempts || 0) + 1;
+          if (rec.attempts >= 3) await markDone(rec.ref);
+          else { try { await done((await store('files', 'readwrite')).put(rec)); } catch (_) { /* ignore */ } }
         }
         await new Promise((r) => setTimeout(r, 5000));
       }
     } finally {
-      clearInterval(beat);
-      working = false; currentSent = 0;
+      inflight.delete(rec.ref);
+      if (!inflight.size && beat) { clearInterval(beat); beat = null; }
     }
     work();
+  }
+  async function work() {
+    if (paused || picking || inflight.size >= 2) return;
+    picking = true;
+    try {
+      const next = (await getAll('files')).filter((f) => !claimed.has(f.ref) && !inflight.has(f.ref))
+        .sort((a, b) => (a.batch === b.batch ? a.idx - b.idx : a.batch < b.batch ? -1 : 1));
+      if (!next.length) { render(); return; }
+      if (!inflight.size && !lead()) { clearTimeout(wakeTimer); wakeTimer = setTimeout(work, 4000); render(); return; }
+      while (inflight.size < 2 && next.length) run(next.shift());
+    } finally { picking = false; }
   }
 
   // ── The tray.
@@ -649,7 +689,7 @@ const UploadQueue = (() => {
     const live = batches.filter((b) => !(b.finished && Date.now() - b.finished > 20000)).sort((a, b) => a.created - b.created);
     if (!live.length) { if (tray) { tray.remove(); tray = null; } return; }
     const left = files.length;
-    const bytesLeft = files.reduce((a, f) => a + (f.size || 0), 0) - currentSent;
+    const bytesLeft = files.reduce((a, f) => a + (f.size || 0), 0) - sentNow();
     samples.push([Date.now(), bytesLeft]);
     while (samples.length > 2 && Date.now() - samples[0][0] > 30000) samples.shift();
     const [t0, b0] = samples[0];
@@ -666,7 +706,7 @@ const UploadQueue = (() => {
         const a = b.dataset.up;
         if (a === 'pause') { paused = !paused; try { localStorage.setItem('memUploadPaused', paused ? '1' : '0'); } catch (_) { /* ignore */ } if (!paused) kick(); render(); }
         if (a === 'min') { collapsed = !collapsed; render(); }
-        if (a === 'cancel') openDialog({ title: 'Stop this upload?', body: 'Photos already uploaded stay in the story; the rest won’t be sent.', confirmLabel: 'Stop', danger: true, onConfirm: () => cancelBatch(b.dataset.id) });
+        if (a === 'cancel') openDialog({ title: 'Stop this upload?', body: (b.dataset.kind === 'gallery' ? 'Photos already uploaded stay in your library' : 'Photos already uploaded stay in the story') + '; the rest won’t be sent.', confirmLabel: 'Stop', danger: true, onConfirm: () => cancelBatch(b.dataset.id) });
       });
     }
     tray.classList.toggle('min', collapsed);
@@ -675,17 +715,18 @@ const UploadQueue = (() => {
       (collapsed ? '' : live.map((b) => {
         const pct = Math.round((b.done / b.total) * 100);
         const fin = b.done >= b.total;
-        return `<div class="up-row"><span class="up-body"><b>${escapeHtml(b.title || 'Story')}</b><small>${fin ? 'Done · ' + b.total + ' uploaded' : b.done + ' / ' + b.total}</small><span class="up-bar"><i style="width:${pct}%"></i></span></span>` +
-          `<span class="up-acts"><a href="/editor?id=${b.bookId}">Open</a>${fin ? '' : `<button type="button" data-up="cancel" data-id="${b.id}" aria-label="Stop">✕</button>`}</span></div>`;
+        const href = b.href || '/editor?id=' + b.bookId;
+        return `<div class="up-row"><span class="up-body"><b>${escapeHtml(b.title || (b.kind === 'gallery' ? 'Library' : 'Story'))}</b><small>${fin ? 'Done · ' + b.total + ' uploaded' : b.done + ' / ' + b.total}</small><span class="up-bar"><i style="width:${pct}%"></i></span></span>` +
+          `<span class="up-acts"><a href="${escapeHtml(href)}">Open</a>${fin ? '' : `<button type="button" data-up="cancel" data-id="${b.id}" data-kind="${b.kind || 'story'}" aria-label="Stop">✕</button>`}</span></div>`;
       }).join(''));
   }
 
   // Every page: show the tray and carry on with anything left over.
-  document.addEventListener('DOMContentLoaded', () => { render(); kick(); setInterval(() => { render(); if (!working) work(); }, 2000); });
+  document.addEventListener('DOMContentLoaded', () => { render(); kick(); setInterval(() => { render(); work(); }, 2000); });
   window.addEventListener('storage', (e) => { if (e.key === LOCK && !e.newValue) kick(); });
 
   return {
-    addBatch, markDone,
+    addBatch, addLibraryBatch, markDone,
     claim: (ref) => claimed.add(ref),
     newRef: () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
   };
@@ -1712,6 +1753,7 @@ function initFolderImport() {
     const eta = makeUploadEta(allFiles);
     let storyNo = 0;
     let storiesDone = 0, photosDone = 0; // totals for the completion notification
+    let queuedAny = false; // files handed to the background queue
     const label = () => `Importing story ${storyNo}/${plans.length} · ${eta.text()}…`;
     const ticker = setInterval(() => show(label()), 1000);
 
@@ -1735,6 +1777,13 @@ function initFolderImport() {
         if (createRes.ok) id = (await createRes.json()).id;
       } catch (_) { /* fall through */ }
       if (!id) { files.forEach((f) => eta.fileDone(f)); return null; }
+
+      // Hand the files to the background queue: they upload (in name order)
+      // while you carry on, and the tray shows how far along each story is.
+      if (files.length) {
+        const batch = await UploadQueue.addBatch(id, title, files.map((file) => ({ file, ref: UploadQueue.newRef() })));
+        if (batch) { files.forEach((f) => eta.fileDone(f)); queuedAny = true; return id; }
+      }
 
       // Upload the folder's files, a couple at a time, remembering each media
       // id. One file can yield several (a PDF renders to one image per page),
@@ -1810,7 +1859,9 @@ function initFolderImport() {
     show('');
     // Record a bell notification summarising the import (like media uploads).
     // The page reloads next, so the persisted notification shows in the bell.
-    if (storiesDone > 0) {
+    // (Queued uploads send their own "N photos added" notifications as each
+    // story finishes, so the summary is only for imports done right here.)
+    if (storiesDone > 0 && !queuedAny) {
       try {
         await fetch('/stories/import/notify-complete', {
           method: 'POST',
@@ -1946,7 +1997,11 @@ function initFolderImport() {
 // Upload photos/videos into a folder (folderId '' = no folder), two at a time,
 // big videos straight to Google Drive. `show(text)` reports progress. Resolves
 // to the number uploaded.
-async function uploadMediaFiles(files, folderId, show) {
+// With the background queue available, the files are handed to it and this
+// resolves at once to { batch } — the upload carries on across pages.
+async function uploadMediaFiles(files, folderId, show, title) {
+  const batch = await UploadQueue.addLibraryBatch(folderId || '', title || 'Your library', files.map((file) => ({ file, ref: UploadQueue.newRef() })));
+  if (batch) return { batch };
   const eta = makeUploadEta(files);
   let done = 0;
   let uploaded = 0;
@@ -2037,10 +2092,10 @@ function initMediaSection(section) {
     const total = files.length;
     const eta = makeUploadEta(files);
     // Keep a copy in the upload tray's queue so the rest still uploads if you
-    // move to another page. Big direct-to-Drive videos stay on this page.
+    // move to another page (the tray carries on from wherever you are).
     const setTitleAll = (folderName && isPrimary) ? folderName : '';
     const refs = new Map();
-    files.forEach((f) => { if (!wantsDriveDirect(f)) { const r = UploadQueue.newRef(); refs.set(f, r); UploadQueue.claim(r); } });
+    files.forEach((f) => { const r = UploadQueue.newRef(); refs.set(f, r); UploadQueue.claim(r); });
     const titleNow = (document.getElementById('titleInput') || {}).value || setTitleAll || 'Story';
     const stored = refs.size ? UploadQueue.addBatch(bookId, setTitleAll || titleNow, files.filter((f) => refs.has(f)).map((f) => ({ file: f, ref: refs.get(f), setTitle: setTitleAll }))) : Promise.resolve(null);
     let done = 0;
@@ -2194,6 +2249,7 @@ function initMediaSection(section) {
             mime: file.type,
             label: file.name.replace(/\.[^.]+$/, ''),
             set_title: opts.setTitle || '',
+            upload_ref: opts.uploadRef || '',
           }),
         });
       } else {
@@ -3389,6 +3445,21 @@ function initLibraryMosaic() {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
   }
 
+  // Uploads run in the background (the tray shows them). Once everything this
+  // page started has arrived — and you're still here — show it.
+  const waiting = new Set();
+  let goWhenDone = null;
+  window.addEventListener('memoire:batch-done', (e) => {
+    if (!waiting.delete(e.detail.id)) return;
+    if (!waiting.size) { if (goWhenDone) window.location.href = goWhenDone; else window.location.reload(); }
+  });
+  const queued = (batches, n, goTo) => {
+    batches.forEach((b) => waiting.add(b));
+    goWhenDone = goTo || null;
+    showToast(`Uploading ${n} ${n === 1 ? 'file' : 'files'} in the background — keep browsing, the tray in the corner shows progress.`, 'success', 5000);
+  };
+  const folderTitle = grid.dataset.folderName || 'Your library';
+
   const finishUpload = async (uploaded, goTo) => {
     if (uploaded > 1) {
       try {
@@ -3409,8 +3480,9 @@ function initLibraryMosaic() {
       const files = Array.from(mediaInput.files || []).filter(isMedia);
       mediaInput.value = '';
       if (!files.length) return;
-      const uploaded = await uploadMediaFiles(files, folderId, show);
-      await finishUpload(uploaded);
+      const r = await uploadMediaFiles(files, folderId, show, folderTitle);
+      if (r && r.batch) { queued([r.batch], files.length); return; }
+      await finishUpload(r);
     });
   }
 
@@ -3434,6 +3506,7 @@ function initLibraryMosaic() {
       });
       let uploaded = 0;
       let lastFolder = null;
+      const batches = [];
       for (const [name, files] of groups) {
         let target;
         try {
@@ -3449,9 +3522,12 @@ function initLibraryMosaic() {
           continue;
         }
         lastFolder = target.id;
-        uploaded += await uploadMediaFiles(files, String(target.id), (t) => show(t ? `${name}: ${t}` : ''));
+        const r = await uploadMediaFiles(files, String(target.id), (t) => show(t ? `${name}: ${t}` : ''), name);
+        if (r && r.batch) batches.push(r.batch); else uploaded += r;
       }
-      await finishUpload(uploaded, groups.size === 1 && lastFolder ? '/library?folder=' + lastFolder : null);
+      const goTo = groups.size === 1 && lastFolder ? '/library?folder=' + lastFolder : null;
+      if (batches.length) { queued(batches, all.length, goTo); return; }
+      await finishUpload(uploaded, goTo);
     });
   }
 

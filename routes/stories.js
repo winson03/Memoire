@@ -594,6 +594,11 @@ router.post('/stories/:id/media/register-drive', async (req, res) => {
   if (!ownerOnly(book, req)) return res.status(403).json({ error: 'forbidden' });
   const driveId = String((req.body && req.body.drive_id) || '').trim();
   if (!driveId) return res.status(400).json({ error: 'Missing drive_id.' });
+  const uploadRef = String(req.body.upload_ref || '').slice(0, 64) || null;
+  if (uploadRef) {
+    const had = db.prepare('SELECT id, kind, label, file_name FROM media WHERE book_id = ? AND upload_ref = ? ORDER BY id').all(book.id, uploadRef);
+    if (had.length) return res.json({ items: had, again: true });
+  }
   try {
     const drive = require('../lib/drive');
     const meta = await drive.fileMeta(driveId);
@@ -623,6 +628,7 @@ router.post('/stories/:id/media/register-drive', async (req, res) => {
       telegram_message_id: null,
       position: Media.nextPosition(book.id),
     });
+    if (uploadRef) db.prepare('UPDATE media SET upload_ref = ? WHERE id = ?').run(uploadRef, media.id);
     Books.touch(book.id);
     storage.queueWarm(media.telegram_file_id, media.kind);
     res.json({ items: [{ id: media.id, kind: media.kind, label: media.label, file_name: media.file_name }] });

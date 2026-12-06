@@ -14,6 +14,7 @@ const { Gallery, Collections, Folders, Notifications } = require('../lib/queries
 const trash = require('../lib/trash');
 const { FOLDER_PALETTE } = require('../lib/themes');
 const storage = require('../lib/storage');
+const db = require('../lib/db');
 
 // Resolve a collection id from user input to one the user owns (or null).
 function ownCollection(req, raw) {
@@ -179,9 +180,22 @@ router.post('/:id/collection', (req, res) => {
   res.json({ ok: true, collection_id: coll ? coll.id : null });
 });
 
+// Background uploads carry a reference: a file re-sent after a page change cut
+// it off is recognised (and the saved one returned) instead of saved twice.
+const refOf = (req) => String((req.body && req.body.upload_ref) || '').slice(0, 64) || null;
+function alreadyUploaded(req) {
+  const ref = refOf(req);
+  if (!ref) return null;
+  const img = db.prepare('SELECT * FROM gallery_images WHERE user_id = ? AND upload_ref = ? ORDER BY id LIMIT 1').get(req.user.id, ref);
+  return img ? { id: img.id, url: '/gallery/' + img.id + '/raw', mime: img.mime, file_name: img.file_name, again: true } : null;
+}
+const keepRef = (req, id) => { const ref = refOf(req); if (ref) db.prepare('UPDATE gallery_images SET upload_ref = ? WHERE id = ?').run(ref, id); };
+
 // Upload one image or video (called once per file by the client, for progress).
 router.post('/', upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'no file' });
+  const had = alreadyUploaded(req);
+  if (had) { fs.promises.unlink(req.file.path).catch(() => {}); return res.json(had); }
   const mime = req.file.mimetype || '';
   if (!mime.startsWith('image/') && !mime.startsWith('video/')) {
     fs.promises.unlink(req.file.path).catch(() => {});
@@ -199,6 +213,7 @@ router.post('/', upload.single('file'), async (req, res) => {
       file_size: rec.file_size,
       folder_id: uploadFolder(req),
     });
+    keepRef(req, img.id);
     const kind = (img.mime || '').startsWith('video/') ? 'video' : 'photo';
     if (kind === 'photo' && fs.existsSync(req.file.path)) {
       await storage.warmThumbs(img.telegram_file_id, 'photo', { source: req.file.path, widths: [640] }).catch(() => {});
@@ -222,6 +237,8 @@ router.post('/', upload.single('file'), async (req, res) => {
 router.post('/register-drive', async (req, res) => {
   const driveId = String((req.body && req.body.drive_id) || '').trim();
   if (!driveId) return res.status(400).json({ error: 'Missing drive_id.' });
+  const had = alreadyUploaded(req);
+  if (had) return res.json(had);
   try {
     const drive = require('../lib/drive');
     const meta = await drive.fileMeta(driveId);
@@ -239,6 +256,7 @@ router.post('/register-drive', async (req, res) => {
       file_size: Number(meta.size) || null,
       folder_id: uploadFolder(req),
     });
+    keepRef(req, img.id);
     const kind = mime.startsWith('video/') ? 'video' : 'photo';
     storage.queueWarm(img.telegram_file_id, kind, kind === 'photo' ? { widths: [640] } : {});
     res.json({ id: img.id, url: '/gallery/' + img.id + '/raw', mime: img.mime, file_name: img.file_name });

@@ -140,7 +140,7 @@
         <script type="application/json" id="importFoldersData"><%- JSON.stringify(folders.map(function(f){ return { id: f.id, name: f.name }; })).replace(/</g, '\\u003c') %></script>
         <script type="application/json" id="libraryStoriesData"><%- JSON.stringify(allStories).replace(/</g, '\\u003c') %></script>
 
-        <div class="gallery-grid g-masonry" id="libraryGrid" data-folder="<%= activeFolder ? activeFolder.id : '' %>">
+        <div class="gallery-grid g-masonry" id="libraryGrid" data-folder="<%= activeFolder ? activeFolder.id : '' %>" data-folder-name="<%= activeFolder ? activeFolder.name : '' %>">
           <%- include('partials/mosaic-tiles', { items: items, favIds: favIds, folderNames: folderNames, showFolders: !activeFolder }) %>
         </div>
 
