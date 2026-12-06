@@ -733,8 +733,14 @@ const UploadQueue = (() => {
     }
     tray.classList.toggle('min', collapsed);
     const lists = {}; tray.querySelectorAll('.up-files').forEach((el) => { lists[el.dataset.batch] = el.scrollTop; });
+    const oldList = tray.querySelector('.up-list'); const listTop = oldList ? oldList.scrollTop : 0;
+    // Only batches that are moving (or next in line) list their files; the
+    // rest wait as one line each, so a big import doesn't bury the tray.
+    const activeBatches = new Set(files.filter((f) => inflight.has(f.ref) || pageSent.has(f.ref)).map((f) => f.batch));
+    if (!activeBatches.size) { const first = live.find((b) => b.done < b.total); if (first) activeBatches.add(first.id); }
     const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
     const fileRows = (b) => {
+      if (!activeBatches.has(b.id)) return '';
       const mine = files.filter((f) => f.batch === b.id).sort((x, y) => x.idx - y.idx);
       if (!mine.length) return '';
       return `<div class="up-files" data-batch="${b.id}">` + mine.map((f) => {
@@ -750,13 +756,14 @@ const UploadQueue = (() => {
     };
     const head = left ? `${paused ? 'Paused' : 'Uploading'} ${left} ${left === 1 ? 'file' : 'files'}${eta && !paused ? ' · ' + eta : ''}` : 'Uploads done';
     tray.innerHTML = `<div class="up-head"><b>${escapeHtml(head)}</b>${left ? `<button type="button" data-up="pause">${paused ? 'Resume' : 'Pause'}</button>` : ''}<button type="button" data-up="min" aria-label="${collapsed ? 'Show' : 'Hide'} details">${collapsed ? '▴' : '▾'}</button></div>` +
-      (collapsed ? '' : live.map((b) => {
+      (collapsed ? '' : '<div class="up-list">' + live.map((b) => {
         const pct = Math.round((b.done / b.total) * 100);
         const fin = b.done >= b.total;
         const href = b.href || '/editor?id=' + b.bookId;
-        return `<div class="up-row"><span class="up-body"><b>${escapeHtml(b.title || (b.kind === 'gallery' ? 'Library' : 'Story'))}</b><small>${fin ? 'Done · ' + b.total + ' uploaded' : b.done + ' / ' + b.total}</small><span class="up-bar"><i style="width:${pct}%"></i></span></span>` +
+        return `<div class="up-row"><span class="up-body"><b>${escapeHtml(b.title || (b.kind === 'gallery' ? 'Library' : 'Story'))}</b><small>${fin ? 'Done · ' + b.total + ' uploaded' : b.done + ' / ' + b.total + (activeBatches.has(b.id) || b.done ? '' : ' · waiting')}</small><span class="up-bar"><i style="width:${pct}%"></i></span></span>` +
           `<span class="up-acts"><a href="${escapeHtml(href)}">Open</a>${fin ? '' : `<button type="button" data-up="cancel" data-id="${b.id}" data-kind="${b.kind || 'story'}" aria-label="Stop">✕</button>`}</span></div>` + fileRows(b);
-      }).join(''));
+      }).join('') + '</div>');
+    const newList = tray.querySelector('.up-list'); if (newList) newList.scrollTop = listTop;
     tray.querySelectorAll('.up-files').forEach((el) => { if (lists[el.dataset.batch] != null) el.scrollTop = lists[el.dataset.batch]; });
   }
 
