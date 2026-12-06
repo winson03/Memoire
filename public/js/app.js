@@ -551,6 +551,7 @@ const UploadQueue = (() => {
   const addLibraryBatch = (folderId, title, entries, href) => addAny({ kind: 'gallery', folderId: folderId || '', title, href: href || (folderId ? '/library?folder=' + folderId : '/library') }, entries);
 
   async function markDone(ref) {
+    pageSent.delete(ref);
     try {
       const files = await store('files', 'readwrite');
       const rec = await done(files.get(ref));
@@ -560,6 +561,25 @@ const UploadQueue = (() => {
       const b = await done(batches.get(rec.batch));
       if (b) { b.done = Math.min(b.total, b.done + 1); if (b.done >= b.total) b.finished = Date.now(); await done((await store('batches', 'readwrite')).put(b)); }
     } catch (_) { /* nothing stored */ }
+    render();
+  }
+  async function dropFile(ref) {
+    try {
+      const rec = await done((await store('files', 'readonly')).get(ref));
+      if (!rec) return;
+      await done((await store('files', 'readwrite')).delete(ref));
+      const b = await done((await store('batches', 'readonly')).get(rec.batch));
+      if (b) {
+        b.total = Math.max(0, b.total - 1);
+        b.refs = (b.refs || []).filter((r) => r !== ref);
+        if (!b.total) { await done((await store('batches', 'readwrite')).delete(b.id)); }
+        else {
+          if (b.done >= b.total) b.finished = Date.now();
+          await done((await store('batches', 'readwrite')).put(b));
+          if (b.finished && !b.notified && !inflight.size) await finishBatch(b);
+        }
+      }
+    } catch (_) { /* gone */ }
     render();
   }
   async function cancelBatch(id) {
@@ -586,6 +606,7 @@ const UploadQueue = (() => {
   // anything else through the server. Each finished file is announced with a
   // 'memoire:uploaded' event so the page that's open can show it right away.
   const inflight = new Map(); // ref → bytes sent so far
+  const pageSent = new Map(); // ref → bytes sent, for files this page uploads itself
   let picking = false, wakeTimer = null, beat = null;
   const sentNow = () => { let n = 0; inflight.forEach((v) => { n += v; }); return n; };
   function kick() { clearTimeout(wakeTimer); wakeTimer = setTimeout(work, 400); }
@@ -706,10 +727,27 @@ const UploadQueue = (() => {
         const a = b.dataset.up;
         if (a === 'pause') { paused = !paused; try { localStorage.setItem('memUploadPaused', paused ? '1' : '0'); } catch (_) { /* ignore */ } if (!paused) kick(); render(); }
         if (a === 'min') { collapsed = !collapsed; render(); }
+        if (a === 'drop') dropFile(b.dataset.ref);
         if (a === 'cancel') openDialog({ title: 'Stop this upload?', body: (b.dataset.kind === 'gallery' ? 'Photos already uploaded stay in your library' : 'Photos already uploaded stay in the story') + '; the rest won’t be sent.', confirmLabel: 'Stop', danger: true, onConfirm: () => cancelBatch(b.dataset.id) });
       });
     }
     tray.classList.toggle('min', collapsed);
+    const lists = {}; tray.querySelectorAll('.up-files').forEach((el) => { lists[el.dataset.batch] = el.scrollTop; });
+    const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+    const fileRows = (b) => {
+      const mine = files.filter((f) => f.batch === b.id).sort((x, y) => x.idx - y.idx);
+      if (!mine.length) return '';
+      return `<div class="up-files" data-batch="${b.id}">` + mine.map((f) => {
+        const sent = inflight.has(f.ref) ? inflight.get(f.ref) : pageSent.has(f.ref) ? pageSent.get(f.ref) : null;
+        const busy = sent != null;
+        const pct = busy && f.size ? Math.min(100, Math.round((sent / f.size) * 100)) : 0;
+        const state = busy ? (pct >= 100 ? 'Saving…' : pct + '%') : (paused ? 'Paused' : 'Waiting');
+        return `<div class="up-file${busy ? ' busy' : ''}"><span class="up-fname" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>` +
+          `<small>${fmtSize(f.size || 0)} · ${state}</small>` +
+          (busy ? '' : `<button type="button" data-up="drop" data-ref="${escapeHtml(f.ref)}" aria-label="Don’t upload ${escapeHtml(f.name)}">✕</button>`) +
+          `<span class="up-bar"><i style="width:${pct}%"></i></span></div>`;
+      }).join('') + '</div>';
+    };
     const head = left ? `${paused ? 'Paused' : 'Uploading'} ${left} ${left === 1 ? 'file' : 'files'}${eta && !paused ? ' · ' + eta : ''}` : 'Uploads done';
     tray.innerHTML = `<div class="up-head"><b>${escapeHtml(head)}</b>${left ? `<button type="button" data-up="pause">${paused ? 'Resume' : 'Pause'}</button>` : ''}<button type="button" data-up="min" aria-label="${collapsed ? 'Show' : 'Hide'} details">${collapsed ? '▴' : '▾'}</button></div>` +
       (collapsed ? '' : live.map((b) => {
@@ -717,17 +755,19 @@ const UploadQueue = (() => {
         const fin = b.done >= b.total;
         const href = b.href || '/editor?id=' + b.bookId;
         return `<div class="up-row"><span class="up-body"><b>${escapeHtml(b.title || (b.kind === 'gallery' ? 'Library' : 'Story'))}</b><small>${fin ? 'Done · ' + b.total + ' uploaded' : b.done + ' / ' + b.total}</small><span class="up-bar"><i style="width:${pct}%"></i></span></span>` +
-          `<span class="up-acts"><a href="${escapeHtml(href)}">Open</a>${fin ? '' : `<button type="button" data-up="cancel" data-id="${b.id}" data-kind="${b.kind || 'story'}" aria-label="Stop">✕</button>`}</span></div>`;
+          `<span class="up-acts"><a href="${escapeHtml(href)}">Open</a>${fin ? '' : `<button type="button" data-up="cancel" data-id="${b.id}" data-kind="${b.kind || 'story'}" aria-label="Stop">✕</button>`}</span></div>` + fileRows(b);
       }).join(''));
+    tray.querySelectorAll('.up-files').forEach((el) => { if (lists[el.dataset.batch] != null) el.scrollTop = lists[el.dataset.batch]; });
   }
 
   // Every page: show the tray and carry on with anything left over.
-  document.addEventListener('DOMContentLoaded', () => { render(); kick(); setInterval(() => { render(); work(); }, 2000); });
+  document.addEventListener('DOMContentLoaded', () => { render(); kick(); setInterval(() => { work(); }, 2000); setInterval(() => { if (tray || inflight.size || pageSent.size) render(); }, 1000); });
   window.addEventListener('storage', (e) => { if (e.key === LOCK && !e.newValue) kick(); });
 
   return {
     addBatch, addLibraryBatch, markDone,
     claim: (ref) => claimed.add(ref),
+    progress: (ref, sent) => { if (ref) pageSent.set(ref, sent || 0); },
     newRef: () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
   };
 })();
@@ -2108,7 +2148,7 @@ function initMediaSection(section) {
         for (let file = queue.shift(); file; file = queue.shift()) {
           showProgress(Math.min(done + 1, total), total, eta);
           const ref = refs.get(file);
-          const good = await uploadFile(file, Object.assign((folderName && isPrimary) ? { setTitle: folderName } : {}, ref ? { uploadRef: ref } : {}), (sent) => eta.progress(file, sent));
+          const good = await uploadFile(file, Object.assign((folderName && isPrimary) ? { setTitle: folderName } : {}, ref ? { uploadRef: ref } : {}), (sent) => { eta.progress(file, sent); UploadQueue.progress(ref, sent); });
           if (good !== false && ref) stored.then(() => UploadQueue.markDone(ref));
           if (good === false) failed += 1;
           eta.fileDone(file);

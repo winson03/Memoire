@@ -1448,6 +1448,16 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .up-acts { display: flex; align-items: center; gap: 6px; }
 .up-acts a { font-weight: 700; font-size: 12.5px; color: #A9542E; text-decoration: none; }
 .up-acts button { border: 0; background: rgba(58,50,42,0.07); border-radius: 7px; width: 24px; height: 24px; cursor: pointer; color: rgba(58,50,42,0.6); }
+.up-files { max-height: 236px; overflow-y: auto; padding: 2px 0 6px; background: rgba(58,50,42,0.025); border-top: 1px solid rgba(58,50,42,0.06); overscroll-behavior: contain; }
+.up-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 4px; align-items: center; padding: 7px 14px 6px 22px; }
+.up-file + .up-file { border-top: 1px solid rgba(58,50,42,0.05); }
+.up-fname { min-width: 0; font-size: 12.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-file small { grid-column: 1; grid-row: 2; color: rgba(58,50,42,0.55); font-size: 11px; font-variant-numeric: tabular-nums; }
+.up-file button { grid-column: 2; grid-row: 1 / span 2; border: 0; background: none; width: 22px; height: 22px; border-radius: 6px; cursor: pointer; color: rgba(58,50,42,0.45); }
+.up-file button:hover { background: rgba(58,50,42,0.07); color: var(--ink); }
+.up-file .up-bar { grid-column: 1 / -1; height: 3px; }
+.up-file:not(.busy) .up-bar { display: none; }
+.up-file.busy .up-fname { font-weight: 600; }
 @media (max-width: 640px) { .up-tray { left: 10px; right: 10px; width: auto; bottom: 10px; } }
 /* Sidebar groups that fold (Tools, Account, Admin) */
 .nav-group { display: flex; flex-direction: column; }
