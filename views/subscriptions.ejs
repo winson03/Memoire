@@ -372,7 +372,7 @@
   function state() {
     if (Notification.permission === 'denied') return show('Pop-up reminders are <b>blocked</b> for Mémoire in this browser. Allow notifications for this site in the browser’s settings, then reload.', {});
     reg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (s) {
-      if (s && Notification.permission === 'granted') show('<b>Pop-up reminders are on</b> for this device — they arrive even when Mémoire is closed.', { off: true });
+      if (s && Notification.permission === 'granted') box.hidden = true; // on: nothing to show
       else show('<b>Get a pop-up before each payment</b>, like WhatsApp or YouTube — even when Mémoire is closed.', { on: true });
     }).catch(function () { box.hidden = true; });
   }
