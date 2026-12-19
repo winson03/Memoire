@@ -36,6 +36,9 @@
     article.querySelectorAll('img[src*="pbs.twimg.com/media/"]').forEach(function (img) {
       var m = img.src.match(/^https:\/\/pbs\.twimg\.com\/media\/([\w-]+)/);
       if (!m || seen[m[1]]) return;
+      // Skip the photos of a quoted post shown inside this one.
+      var q = img.closest('div[role="link"]');
+      if (q && article.contains(q) && q.querySelector('[data-testid="User-Name"]')) return;
       seen[m[1]] = 1;
       var fmt = new URL(img.src).searchParams.get('format') || 'jpg';
       // X lays a 4-photo grid out in columns, so page order is 1,3,2,4: use
