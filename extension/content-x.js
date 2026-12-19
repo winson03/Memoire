@@ -48,6 +48,12 @@
     return out.map(function (o) { return { url: o.url }; });
   }
 
+  // The post's own text, for naming its folder (quoted posts are skipped).
+  function caption(article) {
+    var t = article.querySelector('[data-testid="tweetText"]');
+    return t ? t.innerText : '';
+  }
+
   async function save(article, btn) {
     var link = statusLink(article);
     if (!link) {
@@ -55,7 +61,7 @@
       var only = domPhotos(article);
       if (!only.length) return M.toast('Couldn’t find this post’s link. Open the post itself and press Save to Mémoire.', false);
       M.busy(btn, true, 'Saving…');
-      var r = await M.call('/urls', { source: 'X', link: location.href, items: only });
+      var r = await M.call('/urls', { source: 'X', link: location.href, items: only, caption: caption(article) });
       M.busy(btn, false, r.error ? 'Save' : 'Saved ✓');
       return M.toast(r.error || r.message, !r.error);
     }
@@ -64,7 +70,7 @@
     if (d.error && !/import key|reach Mémoire|reload/i.test(d.error)) {
       // Sensitive / protected posts: fall back to the photos visible on screen.
       var photos = domPhotos(article);
-      if (photos.length) d = await M.call('/urls', { source: 'X', link: link, items: photos });
+      if (photos.length) d = await M.call('/urls', { source: 'X', link: link, items: photos, caption: caption(article) });
       if (!d.error && article.querySelector('video')) d.message += ' (this post’s video could not be saved)';
     }
     M.busy(btn, false, d.error ? 'Save' : 'Saved ✓');

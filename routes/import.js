@@ -57,7 +57,7 @@ api.post('/link', async (req, res) => {
   if (!found) return res.status(400).json({ error: 'Paste a link that starts with https://' });
   try {
     const r = await importer.resolveLink(found[0]);
-    const job = importer.enqueue(req.importUser.id, { source: r.source, link: found[0], folderId: req.body.folder_id, items: r.items });
+    const job = importer.enqueue(req.importUser.id, { source: r.source, link: found[0], folderId: req.body.folder_id, items: r.items, caption: r.caption, author: r.author });
     res.json({ ok: true, count: r.items.length, source: r.source, job: jobJson(job), message: `Saving ${r.items.length} ${r.items.length === 1 ? 'item' : 'items'} from ${r.source}…` });
   } catch (e) {
     res.status(422).json({ error: e.message || 'Could not read that link.' });
@@ -70,7 +70,7 @@ api.post('/urls', (req, res) => {
   const items = (Array.isArray(b.items) ? b.items : (Array.isArray(b.urls) ? b.urls.map((u) => ({ url: u })) : []))
     .filter((i) => i && typeof i.url === 'string');
   if (!items.length) return res.status(400).json({ error: 'No photos or videos found.' });
-  const job = importer.enqueue(req.importUser.id, { source: String(b.source || 'the web').slice(0, 40), link: b.link, folderId: b.folder_id, items });
+  const job = importer.enqueue(req.importUser.id, { source: String(b.source || 'the web').slice(0, 40), link: b.link, folderId: b.folder_id, items, caption: typeof b.caption === 'string' ? b.caption.slice(0, 2000) : null });
   res.json({ ok: true, count: job.total, job: jobJson(job), message: `Saving ${job.total} ${job.total === 1 ? 'item' : 'items'}…` });
 });
 
