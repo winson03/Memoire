@@ -65,7 +65,7 @@
               </div>
               <div>
                 <label class="label-up" for="folderSelect">Folder</label>
-                <select id="folderSelect" name="folder_id" class="pseudo-select" style="width:100%;cursor:pointer;">
+                <select id="folderSelect" name="folder_id" data-search="Search folders…" class="pseudo-select" style="width:100%;cursor:pointer;">
                   <option value="">No folder</option>
                   <% folders.forEach(function(f){ %>
                     <option value="<%= f.id %>" <%= book.folder_id === f.id ? 'selected' : '' %>><%= f.name %></option>

@@ -4374,3 +4374,69 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     navigator.serviceWorker.register('/sw.js').catch(function () {});
   });
 }
+
+// ── Searchable dropdown ─────────────────────────────────────────────────────
+// <select data-search="placeholder"> gets a button that opens a list with a
+// search box. The real <select> stays in the form (hidden) and fires `change`.
+function searchSelect(sel) {
+  if (sel.dataset.searchReady) return;
+  sel.dataset.searchReady = '1';
+  const wrap = document.createElement('div');
+  wrap.className = 'ss';
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+  sel.classList.add('ss-native');
+  sel.tabIndex = -1;
+  sel.setAttribute('aria-hidden', 'true');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'ss-btn ' + (sel.className.replace('ss-native', '').trim());
+  btn.setAttribute('aria-haspopup', 'listbox');
+  btn.setAttribute('aria-expanded', 'false');
+  if (sel.id) { const lab = document.querySelector('label[for="' + sel.id + '"]'); if (lab) { btn.id = sel.id + 'Btn'; lab.htmlFor = btn.id; } }
+  wrap.appendChild(btn);
+  const label = () => { btn.innerHTML = '<span class="ss-val">' + escapeHtml(sel.selectedOptions.length ? sel.selectedOptions[0].text : '') + '</span><span class="ss-caret" aria-hidden="true">▾</span>'; };
+  label();
+  sel.addEventListener('change', label);
+
+  let pop = null; let active = 0;
+  const close = () => { if (!pop) return; pop.remove(); pop = null; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', outside, true); };
+  const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+  const pick = (v) => { if (sel.value !== v) { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); } close(); btn.focus(); };
+  const draw = (q) => {
+    const list = pop.querySelector('.ss-list');
+    const needle = q.trim().toLowerCase();
+    const opts = Array.from(sel.options).filter((o) => !needle || o.text.toLowerCase().includes(needle));
+    active = Math.max(0, Math.min(active, opts.length - 1));
+    list.innerHTML = opts.length
+      ? opts.map((o, i) => '<li role="option" data-v="' + escapeAttr(o.value) + '" class="ss-opt' + (i === active ? ' on' : '') + (o.value === sel.value ? ' cur' : '') + '" aria-selected="' + (o.value === sel.value) + '">' + escapeHtml(o.text) + '</li>').join('')
+      : '<li class="ss-none">No match</li>';
+    const on = list.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  };
+  const open = () => {
+    if (pop) return close();
+    pop = document.createElement('div');
+    pop.className = 'ss-pop';
+    pop.innerHTML = '<input type="text" class="ss-q" autocomplete="off" placeholder="' + escapeAttr(sel.dataset.search || 'Search…') + '" aria-label="' + escapeAttr(sel.dataset.search || 'Search') + '"><ul class="ss-list" role="listbox"></ul>';
+    wrap.appendChild(pop);
+    btn.setAttribute('aria-expanded', 'true');
+    const q = pop.querySelector('.ss-q');
+    active = Math.max(0, Array.from(sel.options).findIndex((o) => o.value === sel.value));
+    draw('');
+    q.focus();
+    q.addEventListener('input', () => { active = 0; draw(q.value); });
+    q.addEventListener('keydown', (e) => {
+      const n = pop.querySelectorAll('.ss-opt').length;
+      if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(n - 1, active + 1); draw(q.value); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); draw(q.value); }
+      else if (e.key === 'Enter') { e.preventDefault(); const o = pop.querySelector('.ss-opt.on'); if (o) pick(o.dataset.v); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); btn.focus(); }
+      else if (e.key === 'Tab') close();
+    });
+    pop.querySelector('.ss-list').addEventListener('mousedown', (e) => { const o = e.target.closest('.ss-opt'); if (o) { e.preventDefault(); pick(o.dataset.v); } });
+    document.addEventListener('mousedown', outside, true);
+  };
+  btn.addEventListener('click', open);
+  btn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || (e.key.length === 1 && !e.metaKey && !e.ctrlKey)) { e.preventDefault(); open(); if (e.key.length === 1 && pop) { const q = pop.querySelector('.ss-q'); q.value = e.key; q.dispatchEvent(new Event('input')); } } });
+}
+document.addEventListener('DOMContentLoaded', () => { document.querySelectorAll('select[data-search]').forEach(searchSelect); });
