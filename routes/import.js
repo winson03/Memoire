@@ -65,12 +65,16 @@ api.post('/link', async (req, res) => {
 });
 
 // Direct media URLs the extension already found on the page.
-api.post('/urls', (req, res) => {
+api.post('/urls', async (req, res) => {
   const b = req.body || {};
   const items = (Array.isArray(b.items) ? b.items : (Array.isArray(b.urls) ? b.urls.map((u) => ({ url: u })) : []))
     .filter((i) => i && typeof i.url === 'string');
   if (!items.length) return res.status(400).json({ error: 'No photos or videos found.' });
-  const job = importer.enqueue(req.importUser.id, { source: String(b.source || 'the web').slice(0, 40), link: b.link, folderId: b.folder_id, items, caption: typeof b.caption === 'string' ? b.caption.slice(0, 2000) : null });
+  let caption = typeof b.caption === 'string' ? b.caption.slice(0, 2000) : null;
+  let author = null;
+  // Several X photos with no caption sent (older extension): look it up to name the folder.
+  if (!caption && items.length > 1 && !b.folder_id && /^x$/i.test(String(b.source || ''))) ({ caption, author } = await importer.xCaption(b.link));
+  const job = importer.enqueue(req.importUser.id, { source: String(b.source || 'the web').slice(0, 40), link: b.link, folderId: b.folder_id, items, caption, author });
   res.json({ ok: true, count: job.total, job: jobJson(job), message: `Saving ${job.total} ${job.total === 1 ? 'item' : 'items'}…` });
 });
 
