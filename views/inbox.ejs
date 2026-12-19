@@ -172,13 +172,14 @@ window.addEventListener('DOMContentLoaded', function () {
     bd.className = 'dialog-backdrop';
     bd.innerHTML = '<div class="dialog-card ib-make" role="dialog" aria-modal="true"><h3>New story from ' + order.length + (order.length === 1 ? ' item' : ' items') + '</h3>' +
       '<label class="field-label" for="ibTitle">Title</label><input class="input serif" id="ibTitle" value="Untitled story">' +
-      '<div class="ib-two"><div><label class="field-label" for="ibFolder">Folder</label><select class="input" id="ibFolder"><option value="">No folder</option></select></div>' +
+      '<div class="ib-two"><div><label class="field-label" for="ibFolder">Folder</label><select class="input" id="ibFolder" data-search="Search folders…"><option value="">No folder</option></select></div>' +
       '<div><label class="field-label" for="ibOrder">Order</label><select class="input" id="ibOrder"><option value="ticked">As ticked</option><option value="oldest">Oldest saved first</option><option value="newest">Newest saved first</option></select></div></div>' +
       '<p class="ib-note">The first photo becomes the cover; you can change it in the editor.</p>' +
       '<div class="dialog-actions"><button type="button" class="dialog-cancel">Cancel</button><button type="button" class="dialog-confirm accent">Create story</button></div></div>';
     var sel = bd.querySelector('#ibFolder');
     folders.forEach(function (f) { var o = document.createElement('option'); o.value = f.id; o.textContent = f.name; sel.appendChild(o); });
     document.body.appendChild(bd);
+    searchSelect(sel);
     var close = function () { bd.remove(); };
     bd.addEventListener('click', close);
     bd.querySelector('.dialog-card').addEventListener('click', function (e) { e.stopPropagation(); });

@@ -4450,7 +4450,7 @@ function searchSelect(sel) {
       if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(n - 1, active + 1); draw(q.value); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); draw(q.value); }
       else if (e.key === 'Enter') { e.preventDefault(); const o = pop.querySelector('.ss-opt.on'); if (o) pick(o.dataset.v); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(); btn.focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); }
       else if (e.key === 'Tab') close();
     });
     pop.querySelector('.ss-list').addEventListener('mousedown', (e) => { const o = e.target.closest('.ss-opt'); if (o) { e.preventDefault(); pick(o.dataset.v); } });
