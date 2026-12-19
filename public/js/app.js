@@ -4400,8 +4400,26 @@ function searchSelect(sel) {
   sel.addEventListener('change', label);
 
   let pop = null; let active = 0;
-  const close = () => { if (!pop) return; pop.remove(); pop = null; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', outside, true); };
-  const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+  // The list lives on <body> (position: fixed) so no card around the field can
+  // cover or clip it; it follows the field on scroll and resize.
+  const place = () => {
+    if (!pop) return;
+    const r = btn.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12;
+    const up = below < 220 && r.top > below;
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - Math.max(r.width, 220) - 8)) + 'px';
+    pop.style.width = Math.max(r.width, 220) + 'px';
+    pop.style.top = up ? '' : (r.bottom + 6) + 'px';
+    pop.style.bottom = up ? (window.innerHeight - r.top + 6) + 'px' : '';
+    pop.querySelector('.ss-list').style.maxHeight = Math.max(120, Math.min(300, (up ? r.top : below) - 70)) + 'px';
+  };
+  const close = () => {
+    if (!pop) return;
+    pop.remove(); pop = null; btn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('mousedown', outside, true);
+    window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place);
+  };
+  const outside = (e) => { if (!wrap.contains(e.target) && !(pop && pop.contains(e.target))) close(); };
   const pick = (v) => { if (sel.value !== v) { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); } close(); btn.focus(); };
   const draw = (q) => {
     const list = pop.querySelector('.ss-list');
@@ -4418,8 +4436,10 @@ function searchSelect(sel) {
     pop = document.createElement('div');
     pop.className = 'ss-pop';
     pop.innerHTML = '<input type="text" class="ss-q" autocomplete="off" placeholder="' + escapeAttr(sel.dataset.search || 'Search…') + '" aria-label="' + escapeAttr(sel.dataset.search || 'Search') + '"><ul class="ss-list" role="listbox"></ul>';
-    wrap.appendChild(pop);
+    document.body.appendChild(pop);
     btn.setAttribute('aria-expanded', 'true');
+    place();
+    window.addEventListener('scroll', place, true); window.addEventListener('resize', place);
     const q = pop.querySelector('.ss-q');
     active = Math.max(0, Array.from(sel.options).findIndex((o) => o.value === sel.value));
     draw('');
