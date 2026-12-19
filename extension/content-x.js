@@ -38,9 +38,14 @@
       if (!m || seen[m[1]]) return;
       seen[m[1]] = 1;
       var fmt = new URL(img.src).searchParams.get('format') || 'jpg';
-      out.push({ url: 'https://pbs.twimg.com/media/' + m[1] + '?format=' + fmt + '&name=orig' });
+      // X lays a 4-photo grid out in columns, so page order is 1,3,2,4: use
+      // the photo number in the link (/photo/N) to keep the post's own order.
+      var a = img.closest('a[href*="/photo/"]');
+      var n = a ? parseInt((a.getAttribute('href').match(/\/photo\/(\d+)/) || [])[1], 10) : NaN;
+      out.push({ url: 'https://pbs.twimg.com/media/' + m[1] + '?format=' + fmt + '&name=orig', n: isNaN(n) ? 99 + out.length : n });
     });
-    return out;
+    out.sort(function (x, y) { return x.n - y.n; });
+    return out.map(function (o) { return { url: o.url }; });
   }
 
   async function save(article, btn) {

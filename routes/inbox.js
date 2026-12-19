@@ -56,7 +56,7 @@ router.post('/make-story', (req, res) => {
   });
   Books.setCoverMode(book.id, 'first');
   db.prepare('UPDATE books SET is_saved = 1 WHERE id = ?').run(book.id);
-  const order = req.body.order === 'oldest' ? rows.slice().sort((a, b) => a.id - b.id) : (req.body.order === 'newest' ? rows.slice().sort((a, b) => b.id - a.id) : rows);
+  const order = req.body.order === 'oldest' ? rows.slice().sort((a, b) => a.id - b.id) : (req.body.order === 'newest' ? Gallery.newestFirst(rows) : rows);
   moveIntoStory(order, book.id);
   res.json({ ok: true, href: `/editor?id=${book.id}`, message: `Story made from ${rows.length} ${rows.length === 1 ? 'item' : 'items'}` });
 });
