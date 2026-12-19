@@ -7,14 +7,35 @@
       <div class="page inbox-page" id="inboxPage"
            data-stories="<%= JSON.stringify(stories) %>" data-folders="<%= JSON.stringify(folders.map(function(f){ return { id: f.id, name: f.name }; })) %>">
         <div class="ib-head">
-          <h2>Inbox <span class="ib-count"><%= items.length %> new</span></h2>
+          <h2>Inbox <span class="ib-count"><%= items.length + made.length %> new</span></h2>
           <% if (items.length) { %><button type="button" class="btn btn-soft" id="ibAll">Select all</button><% } %>
         </div>
-        <p class="ib-lede">New saves from the extension, iPhone Shortcut and Paste a link (with no folder picked) wait here. A post with several photos goes straight into a folder of its own, named from its caption. Tap photos to tick them, then file them. Double-click or tap ⤢ to look closer.</p>
+        <p class="ib-lede">New saves from the extension, iPhone Shortcut and Paste a link (with no folder picked) wait here. A post with several photos arrives as a story of its own, titled from its caption. Tap photos to tick them, then file them. Double-click or tap ⤢ to look closer.</p>
 
-        <% if (!items.length) { %>
+        <% if (made.length) { %>
+          <h3 class="ib-sub">New stories</h3>
+          <div class="ib-stories" id="ibStories">
+            <% made.forEach(function(b){ %>
+              <div class="ib-story" data-id="<%= b.id %>">
+                <a class="ib-story-cover" href="/editor?id=<%= b.id %>">
+                  <% if (b.first_media) { %><img src="/media/<%= b.first_media %>?w=640" alt="" loading="lazy" decoding="async"><% } %>
+                  <span class="ib-story-n"><%= b.n %> <%= b.n === 1 ? 'item' : 'items' %></span>
+                </a>
+                <div class="ib-story-title" title="<%= b.title %>"><%= b.title %></div>
+                <div class="ib-story-acts">
+                  <a class="btn btn-accent" href="/editor?id=<%= b.id %>">Open</a>
+                  <button type="button" class="btn btn-soft" data-story-act="keep">Keep</button>
+                  <button type="button" class="btn btn-soft ib-del" data-story-act="delete">Delete</button>
+                </div>
+              </div>
+            <% }) %>
+          </div>
+          <% if (items.length) { %><h3 class="ib-sub">Photos</h3><% } %>
+        <% } %>
+
+        <% if (!items.length && !made.length) { %>
           <div class="empty"><div class="et">All filed</div><div class="eh">New saves from <a href="/import">Save from web</a> show up here.</div></div>
-        <% } else { %>
+        <% } else if (items.length) { %>
           <div class="ib-chips" role="group" aria-label="Filter by source">
             <button type="button" class="ib-chip on" data-src="">All<span><%= items.length %></span></button>
             <% Object.keys(sources).sort().forEach(function(k){ %>
@@ -49,6 +70,25 @@
 </div>
 
 <script>
+// New stories: Keep (leave the Inbox) or Delete (to Recently deleted).
+window.addEventListener('DOMContentLoaded', function () {
+  var box = document.getElementById('ibStories');
+  if (!box) return;
+  box.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-story-act]');
+    if (!b) return;
+    var card = b.closest('.ib-story'), act = b.dataset.storyAct;
+    var go = function () {
+      b.disabled = true;
+      postJSON('/inbox/story/' + card.dataset.id + '/' + act, {})
+        .then(function (d) { card.remove(); showToast(d.message || 'Done'); if (!box.children.length) location.reload(); },
+              function (err) { b.disabled = false; showToast(err.message, 'error', 3600); });
+    };
+    if (act === 'delete') return openDialog({ title: 'Delete “' + card.querySelector('.ib-story-title').textContent + '”?', body: 'It goes to Recently deleted, where you can restore it for 30 days.', confirmLabel: 'Delete', danger: true, onConfirm: go });
+    go();
+  });
+});
+
 window.addEventListener('DOMContentLoaded', function () {
   var page = document.getElementById('inboxPage');
   var grid = document.getElementById('ibGrid');
@@ -105,7 +145,7 @@ window.addEventListener('DOMContentLoaded', function () {
     if (d.href) { window.location.href = d.href; return; }
     showToast(d.message || 'Done');
     var left = tiles().length;
-    var cnt = page.querySelector('.ib-count'); if (cnt) cnt.textContent = left + ' new';
+    var cnt = page.querySelector('.ib-count'); if (cnt) cnt.textContent = (left + document.querySelectorAll('.ib-story').length) + ' new';
     if (!left) window.location.reload();
   }
   function fail(e) { showToast(e.message, 'error', 3600); }

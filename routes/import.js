@@ -58,7 +58,7 @@ api.post('/link', async (req, res) => {
   try {
     const r = await importer.resolveLink(found[0]);
     const job = importer.enqueue(req.importUser.id, { source: r.source, link: found[0], folderId: req.body.folder_id, items: r.items, caption: r.caption, author: r.author });
-    res.json({ ok: true, count: r.items.length, source: r.source, job: jobJson(job), message: `Saving ${r.items.length} ${r.items.length === 1 ? 'item' : 'items'} from ${r.source}${job.autoFolder ? ` to folder “${job.autoFolder}”` : ''}…` });
+    res.json({ ok: true, count: r.items.length, source: r.source, job: jobJson(job), message: `Saving ${r.items.length} ${r.items.length === 1 ? 'item' : 'items'} from ${r.source}${job.autoStory ? ` as a story “${job.autoStory}”` : ''}…` });
   } catch (e) {
     res.status(422).json({ error: e.message || 'Could not read that link.' });
   }
@@ -75,7 +75,7 @@ api.post('/urls', async (req, res) => {
   // Several X photos with no caption sent (older extension): look it up to name the folder.
   if (!caption && items.length > 1 && !b.folder_id && /^x$/i.test(String(b.source || ''))) ({ caption, author } = await importer.xCaption(b.link));
   const job = importer.enqueue(req.importUser.id, { source: String(b.source || 'the web').slice(0, 40), link: b.link, folderId: b.folder_id, items, caption, author });
-  res.json({ ok: true, count: job.total, job: jobJson(job), message: `Saving ${job.total} ${job.total === 1 ? 'item' : 'items'}${job.autoFolder ? ` to folder “${job.autoFolder}”` : ''}…` });
+  res.json({ ok: true, count: job.total, job: jobJson(job), message: `Saving ${job.total} ${job.total === 1 ? 'item' : 'items'}${job.autoStory ? ` as a story “${job.autoStory}”` : ''}…` });
 });
 
 // Raw bytes (for files only the signed-in browser can fetch, e.g. Patreon attachments).

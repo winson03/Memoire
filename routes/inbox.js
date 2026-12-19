@@ -19,29 +19,36 @@ function picked(req) {
   return ids.map((id) => Gallery.findById(id)).filter((g) => g && g.user_id === req.user.id && g.inbox === 1);
 }
 
-// Turn library rows into a story's media (same stored files) and drop the rows.
-function moveIntoStory(rows, bookId) {
-  let pos = Media.nextPosition(bookId);
-  db.transaction(() => {
-    rows.forEach((g) => {
-      const video = /^video\//.test(g.mime || '');
-      Media.create({
-        book_id: bookId, kind: video ? 'video' : 'photo', mime: g.mime, file_name: g.file_name,
-        label: (g.file_name || '').replace(/\.[^.]+$/, '') || null, file_size: g.file_size,
-        telegram_file_id: g.telegram_file_id, telegram_unique_id: g.telegram_unique_id, telegram_message_id: g.telegram_message_id,
-        position: pos++,
-      });
-      db.prepare('DELETE FROM gallery_images WHERE id = ?').run(g.id);
-    });
-  })();
-}
+const { moveIntoStory } = require('../lib/importer');
 
 router.get('/', (req, res) => {
   const items = Gallery.inboxList(req.user.id);
   const sources = {};
   items.forEach((g) => { const k = g.source || 'Web'; sources[k] = (sources[k] || 0) + 1; });
   const stories = Books.listByUser(req.user.id).map((b) => ({ id: b.id, title: b.title }));
-  res.render('inbox', { items, sources, stories, folders: Folders.listForUser(req.user.id) });
+  const made = db.prepare(`SELECT b.*, (SELECT COUNT(*) FROM media m WHERE m.book_id = b.id) AS n,
+    (SELECT m.id FROM media m WHERE m.book_id = b.id ORDER BY m.position, m.id LIMIT 1) AS first_media
+    FROM books b WHERE b.user_id = ? AND b.inbox = 1 ORDER BY b.id DESC`).all(req.user.id);
+  res.render('inbox', { items, sources, stories, made, folders: Folders.listForUser(req.user.id) });
+});
+
+// Stories made from saved posts: keep (leave the Inbox) or delete.
+function ownInboxStory(req) {
+  const b = Books.findById(parseInt(req.params.id, 10));
+  return b && b.user_id === req.user.id && b.inbox === 1 ? b : null;
+}
+router.post('/story/:id/keep', (req, res) => {
+  const b = ownInboxStory(req);
+  if (!b) return res.status(404).json({ error: 'Story not found.' });
+  db.prepare('UPDATE books SET inbox = 0 WHERE id = ?').run(b.id);
+  res.json({ ok: true, message: `Kept “${b.title}” in your stories` });
+});
+router.post('/story/:id/delete', (req, res) => {
+  const b = ownInboxStory(req);
+  if (!b) return res.status(404).json({ error: 'Story not found.' });
+  db.prepare('UPDATE books SET inbox = 0 WHERE id = ?').run(b.id);
+  trash.trashStory(Books.findById(b.id));
+  res.json({ ok: true, message: `“${b.title}” moved to Recently deleted` });
 });
 
 router.post('/make-story', (req, res) => {
