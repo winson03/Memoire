@@ -1989,3 +1989,7 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .pf-none { margin: 24px 0 0; font-size: 13.5px; }
 .pf-none a { color: rgba(58,50,42,0.55); }
 .al-lists-one { grid-template-columns: minmax(0, 560px); }
+
+.au-go { display: inline-flex; align-items: baseline; gap: 5px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.au-go span { font-size: 12px; color: var(--accent); font-weight: 700; }
+.au-go:hover b { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }

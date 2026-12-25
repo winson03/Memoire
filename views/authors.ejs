@@ -14,11 +14,11 @@
   <main class="main">
     <%- include('partials/topbar', { pageTitle: 'Authors', searchAction: '/library' }) %>
     <div class="content">
-      <div class="page au-page" id="auPage" data-authors="<%= JSON.stringify(authors.map(function(a){ return { id: a.id, name: a.name, platform: a.platform, characters: a.characters, note: a.note }; })) %>" data-platforms="<%= JSON.stringify(platforms) %>" data-characters="<%= JSON.stringify(characters) %>">
+      <div class="page au-page" id="auPage" data-authors="<%= JSON.stringify(authors.map(function(a){ return { id: a.id, name: a.name, url: a.url, platform: a.platform, characters: a.characters, note: a.note }; })) %>" data-platforms="<%= JSON.stringify(platforms) %>" data-characters="<%= JSON.stringify(characters) %>">
         <div class="au-head">
           <p class="au-lede">Accounts you’ve found and want to remember. <span class="au-total"><%= authors.length %> <%= authors.length === 1 ? 'author' : 'authors' %></span></p>
           <div class="au-acts">
-            <label class="btn btn-soft au-import">Import CSV<input type="file" id="auFile" accept=".csv,text/csv" hidden></label>
+            <label class="btn btn-soft au-import">Import sheet<input type="file" id="auFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
             <button type="button" class="btn btn-accent" id="auAdd">Add author</button>
           </div>
         </div>
@@ -50,7 +50,7 @@
               <div class="au-row" tabindex="0" role="button" data-id="<%= a.id %>" data-p="<%= a.platform || 'No platform' %>" data-c="<%= JSON.stringify(list(a.characters)) %>"
                    data-q="<%= [a.name, a.platform, a.characters, a.note].join(' ').toLowerCase() %>" aria-label="Edit <%= a.name %>">
                 <span class="au-n"><%= i + 1 %></span>
-                <span class="au-name"><b><%= a.name %></b><% if (a.note) { %><small><%= a.note %></small><% } %></span>
+                <span class="au-name"><% if (/^https?:\/\//i.test(a.url || '')) { %><a class="au-go" href="<%= a.url %>" target="_blank" rel="noopener noreferrer" title="Open <%= a.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) %>"><b><%= a.name %></b><span aria-hidden="true">↗</span></a><% } else { %><b><%= a.name %></b><% } %><% if (a.note) { %><small><%= a.note %></small><% } %></span>
                 <span class="au-plat" data-l="Platform"><%= a.platform %></span>
                 <span class="au-chars" data-l="Characters"><% list(a.characters).forEach(function(c){ %><em><%= c %></em><% }) %></span>
               </div>
@@ -60,7 +60,7 @@
         <% } else { %>
           <div class="empty">
             <div class="et">No authors yet</div>
-            <div class="eh">Add one, or bring in your Google Sheet: open the Channel tab, choose File → Download → CSV, then Import CSV here.</div>
+            <div class="eh">Add one, or bring in your Google Sheet: choose File → Download → Microsoft Excel (.xlsx), then Import sheet here. Excel keeps the links on your cells; CSV doesn’t.</div>
           </div>
         <% } %>
 
@@ -122,6 +122,7 @@ document.addEventListener('DOMContentLoaded', function () {
     bd.innerHTML = '<form class="dialog-card au-form" role="dialog" aria-modal="true" autocomplete="off">' +
       '<h3>' + (a ? 'Edit author' : 'Add author') + '</h3><div class="au-grid">' +
       '<div class="au-f"><label class="field-label" for="auF_name">Account name</label><input class="input" id="auF_name" name="name" required placeholder="e.g. @someone" value="' + esc(a ? a.name : '') + '"></div>' +
+      '<div class="au-f"><label class="field-label" for="auF_url">Link</label><input class="input" id="auF_url" name="url" type="url" inputmode="url" placeholder="https://…" value="' + esc(a ? a.url : '') + '"></div>' +
       '<div class="au-f"><label class="field-label" for="auF_platform">Platform</label><select class="input" id="auF_platform" name="platform" data-search="Search platforms…">' +
         '<option value="">No platform</option>' + plats.map(function (p) { return '<option value="' + esc(p) + '"' + (p === plat ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></div>' +
       '<div class="au-f"><span class="field-label">Characters</span>' +
@@ -158,6 +159,7 @@ document.addEventListener('DOMContentLoaded', function () {
       e.preventDefault();
       var body = {
         name: form.elements.name.value,
+        url: form.elements.url.value,
         platform: form.elements.platform.value,
         characters: pick ? [].map.call(pick.querySelectorAll('.au-pc.on'), function (b) { return b.dataset.c; }).join(', ') : '',
         note: form.elements.note.value,
@@ -193,8 +195,8 @@ document.addEventListener('DOMContentLoaded', function () {
     fetch('/authors/import', { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Import failed'); return d; }); })
       .then(function (d) {
-        t.done('Added ' + d.added + (d.skipped ? ' · skipped ' + d.skipped + ' (already in the list, or no name)' : ''), 'success');
-        setTimeout(function () { location.reload(); }, 1400);
+        t.done('Added ' + d.added + (d.updated ? ' · links filled on ' + d.updated : '') + (d.skipped ? ' · ' + d.skipped + ' unchanged' : ''), 'success', 4000);
+        setTimeout(function () { location.reload(); }, 2200);
       }, function (err) { t.done(err.message, 'error', 5000); });
     this.value = '';
   });

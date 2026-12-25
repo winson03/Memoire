@@ -7,8 +7,9 @@ const multer = require('multer');
 const router = express.Router();
 const { ensureAuth } = require('../middleware/auth');
 const Authors = require('../lib/authors');
+const xlsx = require('../lib/xlsx');
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
 
 router.use(ensureAuth);
 
@@ -45,8 +46,17 @@ router.post('/', (req, res) => {
 });
 
 router.post('/import', upload.single('file'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Choose a CSV file.' });
-  const r = Authors.importCSV(req.user.id, req.file.buffer.toString('utf8'));
+  if (!req.file) return res.status(400).json({ error: 'Choose a file.' });
+  const buf = req.file.buffer;
+  let r;
+  // Excel files are zips ("PK"): they keep the links on cells.
+  if (buf[0] === 0x50 && buf[1] === 0x4b) {
+    let sheet;
+    try { sheet = xlsx.readSheet(buf, 'Channel'); } catch (e) { return res.status(400).json({ error: 'That Excel file couldn’t be read.' }); }
+    r = Authors.importRows(req.user.id, sheet.rows, sheet.links);
+  } else {
+    r = Authors.importCSV(req.user.id, buf.toString('utf8'));
+  }
   if (r.error) return res.status(400).json({ error: r.error });
   res.json({ ok: true, ...r });
 });
