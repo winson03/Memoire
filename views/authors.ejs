@@ -5,6 +5,9 @@
   var platCount = {};
   authors.forEach(function(a){ var p = a.platform || 'No platform'; platCount[p] = (platCount[p] || 0) + 1; });
   var platformNames = Object.keys(platCount).sort(function(a, b){ return platCount[b] - platCount[a] || a.localeCompare(b); });
+  var charCount = {};
+  authors.forEach(function(a){ list(a.characters).forEach(function(c){ charCount[c] = (charCount[c] || 0) + 1; }); });
+  var charNames = Object.keys(charCount).sort(function(a, b){ return charCount[b] - charCount[a] || a.localeCompare(b); });
 %>
 <div class="shell">
   <%- include('partials/sidebar') %>
@@ -23,10 +26,18 @@
         <% if (authors.length) { %>
           <div class="au-tools">
             <label class="au-search"><span aria-hidden="true">⌕</span><input type="search" id="auQ" placeholder="Search names, characters, notes…" autocomplete="off"></label>
-            <div class="au-chips" id="auChips" role="group" aria-label="Platform">
-              <button type="button" class="au-chip on" data-p="">All <i><%= authors.length %></i></button>
+            <div class="au-chips" data-f="p" role="group" aria-label="Platform">
+              <span class="au-chips-l">Platform</span>
+              <button type="button" class="au-chip on" data-v="">All</button>
               <% platformNames.forEach(function(p){ %>
-                <button type="button" class="au-chip" data-p="<%= p %>"><%= p %> <i><%= platCount[p] %></i></button>
+                <button type="button" class="au-chip" data-v="<%= p %>"><%= p %> <i><%= platCount[p] %></i></button>
+              <% }) %>
+            </div>
+            <div class="au-chips" data-f="c" role="group" aria-label="Character">
+              <span class="au-chips-l">Character</span>
+              <button type="button" class="au-chip on" data-v="">All</button>
+              <% charNames.forEach(function(c){ %>
+                <button type="button" class="au-chip" data-v="<%= c %>"><%= c %> <i><%= charCount[c] %></i></button>
               <% }) %>
             </div>
           </div>
@@ -36,7 +47,7 @@
               <span>#</span><span>Account</span><span>Platform</span><span>Characters</span>
             </div>
             <% authors.forEach(function(a, i){ %>
-              <div class="au-row" tabindex="0" role="button" data-id="<%= a.id %>" data-p="<%= a.platform || 'No platform' %>"
+              <div class="au-row" tabindex="0" role="button" data-id="<%= a.id %>" data-p="<%= a.platform || 'No platform' %>" data-c="<%= JSON.stringify(list(a.characters)) %>"
                    data-q="<%= [a.name, a.platform, a.characters, a.note].join(' ').toLowerCase() %>" aria-label="Edit <%= a.name %>">
                 <span class="au-n"><%= i + 1 %></span>
                 <span class="au-name"><b><%= a.name %></b><% if (a.note) { %><small><%= a.note %></small><% } %></span>
@@ -65,23 +76,27 @@ document.addEventListener('DOMContentLoaded', function () {
   var byId = {}; authors.forEach(function (a) { byId[a.id] = a; });
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
-  // ── Search + platform filter ──
-  var q = document.getElementById('auQ'), chips = document.getElementById('auChips');
-  var plat = '';
+  // ── Search + platform and character filters ──
+  var q = document.getElementById('auQ');
+  var pick = { p: '', c: '' };
   function filter() {
     var words = (q.value || '').toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
     document.querySelectorAll('.au-row[data-id]').forEach(function (r) {
-      var ok = (!plat || r.dataset.p === plat) && words.every(function (w) { return r.dataset.q.indexOf(w) >= 0; });
+      var ok = (!pick.p || r.dataset.p === pick.p) &&
+        (!pick.c || JSON.parse(r.dataset.c || '[]').indexOf(pick.c) >= 0) &&
+        words.every(function (w) { return r.dataset.q.indexOf(w) >= 0; });
       r.hidden = !ok; if (ok) shown++;
     });
     document.getElementById('auNone').hidden = shown > 0;
   }
   if (q) {
     q.addEventListener('input', filter);
-    chips.addEventListener('click', function (e) {
-      var b = e.target.closest('.au-chip'); if (!b) return;
-      chips.querySelectorAll('.au-chip').forEach(function (c) { c.classList.toggle('on', c === b); });
-      plat = b.dataset.p; filter();
+    document.querySelectorAll('.au-chips').forEach(function (row) {
+      row.addEventListener('click', function (e) {
+        var b = e.target.closest('.au-chip'); if (!b) return;
+        row.querySelectorAll('.au-chip').forEach(function (c) { c.classList.toggle('on', c === b); });
+        pick[row.dataset.f] = b.dataset.v; filter();
+      });
     });
   }
 
