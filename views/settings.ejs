@@ -88,16 +88,20 @@
 
         <section class="settings-section" id="authors">
           <h3 style="margin-bottom:6px;">Authors</h3>
-          <p style="margin:0 0 18px;color:rgba(58,50,42,0.5);font-size:14px;line-height:1.5;max-width:560px;">The platforms and characters you pick from when adding an author on the <a href="/authors" style="color:var(--accent);font-weight:600;">Authors</a> page. Removing one here doesn’t change authors that already have it.</p>
+          <p style="margin:0 0 18px;color:rgba(58,50,42,0.5);font-size:14px;line-height:1.5;max-width:560px;">The platforms and characters you pick from when adding an author on the <a href="/authors" style="color:var(--accent);font-weight:600;">Authors</a> page. Tap a name to rename it: every author with it changes too. Removing one doesn’t change authors that already have it.</p>
           <div class="al-lists">
             <% [['platforms', 'Platforms', 'e.g. X'], ['characters', 'Characters', 'e.g. a character name']].forEach(function(l){ %>
-              <div class="al-list" data-kind="<%= l[0] %>" data-items="<%= JSON.stringify(authorLists[l[0]]) %>">
+              <div class="al-list" data-kind="<%= l[0] %>" data-items="<%= JSON.stringify(authorLists[l[0]]) %>" data-unlisted="<%= JSON.stringify(authorUnlisted[l[0]]) %>">
                 <h4><%= l[1] %> <i></i></h4>
                 <form class="al-add" autocomplete="off">
                   <input class="input" maxlength="100" placeholder="<%= l[2] %>" aria-label="Add to <%= l[1].toLowerCase() %>">
                   <button type="submit" class="btn btn-soft">Add</button>
                 </form>
                 <div class="al-items"></div>
+                <div class="al-un" hidden>
+                  <p class="al-un-l">Your authors also use these, which aren’t in the list. Tap one to rename it (e.g. Twitter → X), or + to add it.</p>
+                  <div class="al-items al-un-items"></div>
+                </div>
               </div>
             <% }) %>
           </div>
@@ -123,20 +127,44 @@
   </main>
 </div>
 <script>
-// Settings → Authors: add (several at once, separated by commas) and remove;
-// every change is saved straight away.
+// Settings → Authors: add (several at once, separated by commas), remove and
+// rename; every change is saved straight away. Renaming also changes every
+// author with that name, so the page reloads to show the new counts.
 document.querySelectorAll('.al-list').forEach(function (box) {
-  var kind = box.dataset.kind, items = JSON.parse(box.dataset.items || '[]');
+  var kind = box.dataset.kind, items = JSON.parse(box.dataset.items || '[]'), un = JSON.parse(box.dataset.unlisted || '[]');
   var wrap = box.querySelector('.al-items'), count = box.querySelector('h4 i'), input = box.querySelector('input');
+  var unBox = box.querySelector('.al-un'), unWrap = box.querySelector('.al-un-items');
+  var noun = kind === 'platforms' ? 'platform' : 'character';
+  function chip(text, title, btnText, btnLabel, onName, onBtn, extra) {
+    var el = document.createElement('span'); el.className = 'al-item' + (extra || '');
+    var nm = document.createElement('button'); nm.type = 'button'; nm.className = 'al-name'; nm.textContent = text; nm.title = title;
+    nm.addEventListener('click', onName); el.appendChild(nm);
+    var x = document.createElement('button'); x.type = 'button'; x.className = 'al-x'; x.textContent = btnText; x.setAttribute('aria-label', btnLabel);
+    x.addEventListener('click', onBtn); el.appendChild(x);
+    return el;
+  }
+  function renameDialog(from, n) {
+    openDialog({ title: 'Rename “' + from + '”', body: (n ? n + (n === 1 ? ' author has' : ' authors have') + ' it and will change too. ' : 'Every author with it changes too. ') + 'Use a name already in the list to merge them.',
+      label: 'New name', value: from, confirmLabel: 'Rename',
+      onConfirm: function (to) {
+        if (to === from) return;
+        postJSON('/authors/lists/' + kind + '/rename', { from: from, to: to }).then(function (d) {
+          showToast('Renamed to “' + to + '”' + (d.changed ? ' on ' + d.changed + (d.changed === 1 ? ' author' : ' authors') : ''), 'success');
+          setTimeout(function () { location.reload(); }, 900);
+        }, function (err) { showToast(err.message, 'error'); });
+      } });
+  }
   function render() {
     count.textContent = items.length;
     wrap.innerHTML = items.length ? '' : '<p class="al-empty">None yet.</p>';
     items.forEach(function (v, i) {
-      var el = document.createElement('span'); el.className = 'al-item';
-      el.appendChild(document.createTextNode(v));
-      var x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + v);
-      x.addEventListener('click', function () { items.splice(i, 1); save(); });
-      el.appendChild(x); wrap.appendChild(el);
+      wrap.appendChild(chip(v, 'Rename ' + v, '×', 'Remove ' + v, function () { renameDialog(v, 0); }, function () { items.splice(i, 1); save(); }));
+    });
+    unBox.hidden = !un.length; unWrap.innerHTML = '';
+    un.forEach(function (u, i) {
+      unWrap.appendChild(chip(u.name + ' · ' + u.n, 'Rename ' + u.name, '+', 'Add ' + u.name + ' to the list',
+        function () { renameDialog(u.name, u.n); },
+        function () { items.push(u.name); un.splice(i, 1); save(); }, ' al-item-un'));
     });
   }
   function save() {
@@ -148,6 +176,7 @@ document.querySelectorAll('.al-list').forEach(function (box) {
     var have = items.map(function (v) { return v.toLowerCase(); });
     input.value.split(/[,，、\n]+/).map(function (v) { return v.trim(); }).filter(Boolean).forEach(function (v) {
       if (have.indexOf(v.toLowerCase()) < 0) { items.push(v); have.push(v.toLowerCase()); }
+      un = un.filter(function (u) { return u.name.toLowerCase() !== v.toLowerCase(); });
     });
     input.value = ''; input.focus(); save();
   });

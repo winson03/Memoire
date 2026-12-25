@@ -1955,7 +1955,14 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .al-add .btn { padding: 9px 14px; font-size: 13.5px; flex: none; }
 .al-items { display: flex; flex-wrap: wrap; gap: 7px; max-height: 260px; overflow: auto; padding: 2px; }
 .al-item { display: inline-flex; align-items: center; gap: 2px; padding: 5px 5px 5px 12px; border-radius: 99px; background: rgba(255,255,255,0.75); border: 1px solid rgba(58,50,42,0.1); font-size: 13.5px; font-weight: 600; color: var(--ink); }
-.al-item button { border: none; background: none; width: 24px; height: 24px; border-radius: 99px; color: rgba(58,50,42,0.4); font-size: 15px; line-height: 1; cursor: pointer; }
-.al-item button:hover { background: rgba(190,70,60,0.12); color: #B8463C; }
+.al-item { padding: 3px 4px 3px 4px; }
+.al-name { border: none; background: none; padding: 3px 4px 3px 8px; font: inherit; color: inherit; cursor: pointer; border-radius: 99px; }
+.al-name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.al-x { border: none; background: none; width: 24px; height: 24px; border-radius: 99px; color: rgba(58,50,42,0.4); font-size: 15px; line-height: 1; cursor: pointer; }
+.al-x:hover { background: rgba(190,70,60,0.12); color: #B8463C; }
+.al-item-un { background: transparent; border-style: dashed; border-color: rgba(58,50,42,0.25); }
+.al-item-un .al-x:hover { background: rgba(194,104,62,0.12); color: var(--accent); }
+.al-un { margin-top: 14px; }
+.al-un-l { margin: 0 0 8px; font-size: 12.5px; color: rgba(58,50,42,0.5); line-height: 1.45; }
 .al-empty { font-size: 13px; color: rgba(58,50,42,0.45); margin: 0; }
 @media (max-width: 760px) { .al-lists { grid-template-columns: 1fr; } }

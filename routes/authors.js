@@ -28,6 +28,16 @@ router.post('/lists/:kind', (req, res) => {
   res.json({ ok: true, items: Authors.setList(req.user.id, kind, (req.body || {}).items) });
 });
 
+// Settings → Authors: rename a platform or character on every author too.
+router.post('/lists/:kind/rename', (req, res) => {
+  const kind = req.params.kind;
+  if (!Authors.KINDS.includes(kind)) return res.status(404).json({ error: 'Unknown list.' });
+  const b = req.body || {};
+  const r = Authors.rename(req.user.id, kind, b.from, b.to);
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ ok: true, ...r });
+});
+
 router.post('/', (req, res) => {
   const b = req.body || {};
   if (!String(b.name || '').trim()) return res.status(400).json({ error: 'Give the account a name.' });
