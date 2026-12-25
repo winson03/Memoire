@@ -1889,30 +1889,33 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .au-page { max-width: 1280px; }
 .au-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
 .au-lede { margin: 0; color: rgba(58,50,42,0.65); font-size: 15px; line-height: 1.5; }
-.au-total { margin-left: 6px; font-size: 12.5px; font-weight: 700; color: var(--accent); background: rgba(194,104,62,0.1); padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
 .au-acts { display: flex; gap: 10px; }
 .au-import { cursor: pointer; }
-.au-tools { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
-.au-search { display: flex; align-items: center; gap: 9px; max-width: 420px; padding: 10px 14px; border-radius: 12px; background: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.85); color: rgba(58,50,42,0.45); }
+.au-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
+.au-dd { flex: 1 1 150px; max-width: 220px; min-width: 0; }
+@media (max-width: 640px) { .au-dd { max-width: none; } }
+.au-dd .ss-btn, .au-sel { height: 48px; width: 100%; padding: 0 16px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.95); background: rgba(255,255,255,0.78); font: inherit; font-size: 14.5px; color: var(--ink); cursor: pointer; }
+.au-dd .ss-btn:hover { background: rgba(255,255,255,0.95); }
+.au-import { cursor: pointer; padding: 11px 14px; font-size: 14px; font-weight: 600; color: rgba(58,50,42,0.72); border-radius: 10px; }
+.au-import:hover { color: var(--accent); background: rgba(194,104,62,0.08); }
+.au-import:focus-within { outline: 2px solid var(--accent); }
+.au-foot { padding: 14px 22px; font-size: 13.5px; color: rgba(58,50,42,0.72); }
+.au-foot b { font-weight: 700; color: var(--ink); }
+.au-av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #FFF8F0; }
+.au-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.au-search { flex: 1 1 320px; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-radius: 13px; background: rgba(255,255,255,0.78); border: 1px solid rgba(255,255,255,0.95); color: rgba(58,50,42,0.6); }
 .au-search:focus-within { border-color: var(--accent); }
-.au-search input { flex: 1; border: none; background: none; outline: none; font-size: 14.5px; color: var(--ink); min-width: 0; }
-.au-chips { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
-.au-chips-l { width: 78px; flex: none; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(58,50,42,0.45); }
-@media (max-width: 640px) { .au-chips-l { width: 100%; } }
-.au-chip { border: 1px solid rgba(255,255,255,0.85); background: rgba(255,255,255,0.55); color: rgba(58,50,42,0.75); padding: 6px 12px; border-radius: 99px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .2s, color .2s; }
-.au-chip i { font-style: normal; font-weight: 500; opacity: .55; margin-left: 2px; }
-.au-chip:hover { background: rgba(255,255,255,0.85); }
-.au-chip.on { background: var(--ink); color: #FFF8F0; border-color: var(--ink); }
+.au-search input { flex: 1; border: none; background: none; outline: none; font-size: 15px; color: var(--ink); min-width: 0; }
 .au-table { background: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.85); border-radius: 18px; box-shadow: 0 10px 30px rgba(120,80,50,0.07); overflow: hidden; }
-.au-row { display: grid; grid-template-columns: 34px minmax(180px,1.2fr) minmax(100px,.6fr) minmax(200px,2fr); gap: 14px; align-items: start; padding: 13px 18px; border-top: 1px solid rgba(58,50,42,0.06); font-size: 14px; color: var(--ink); cursor: pointer; transition: background .15s; }
+.au-row { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,2fr); gap: 16px; align-items: center; padding: 12px 22px; border-top: 1px solid rgba(58,50,42,0.06); font-size: 14px; color: var(--ink); cursor: pointer; transition: background .15s; }
 .au-row[hidden] { display: none; }
 .au-row:hover { background: rgba(255,255,255,0.65); }
 .au-row:focus-visible { background: rgba(255,255,255,0.65); outline: 2px solid var(--accent); outline-offset: -2px; }
-.au-th { border-top: none; cursor: default; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(58,50,42,0.45); padding-top: 14px; padding-bottom: 10px; background: rgba(255,255,255,0.35); }
+.au-th { border-top: none; cursor: default; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(58,50,42,0.72); padding-top: 14px; padding-bottom: 12px; background: rgba(255,255,255,0.35); }
 .au-th:hover { background: rgba(255,255,255,0.35); }
-.au-n { color: rgba(58,50,42,0.35); font-variant-numeric: tabular-nums; font-size: 13px; padding-top: 1px; }
-.au-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.au-name b { font-weight: 650; overflow-wrap: anywhere; }
+.au-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.au-name b { font-weight: 650; font-size: 15px; overflow-wrap: anywhere; }
 .au-name small { color: rgba(58,50,42,0.55); font-size: 12.5px; line-height: 1.4; }
 .au-plat { overflow-wrap: anywhere; }
 .au-chars { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
@@ -1939,7 +1942,6 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 @media (max-width: 900px) {
   .au-th { display: none; }
   .au-row { grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 14px 16px; }
-  .au-n { display: none; }
   .au-name { grid-column: 1 / -1; }
   .au-row > [data-l]:empty { display: none; }
   .au-row > [data-l]::before { content: attr(data-l); display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(58,50,42,0.4); margin-bottom: 2px; }

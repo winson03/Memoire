@@ -16,46 +16,57 @@
     <div class="content">
       <div class="page au-page" id="auPage" data-authors="<%= JSON.stringify(authors.map(function(a){ return { id: a.id, name: a.name, url: a.url, platform: a.platform, characters: a.characters, note: a.note }; })) %>" data-platforms="<%= JSON.stringify(platforms) %>" data-characters="<%= JSON.stringify(characters) %>">
         <div class="au-head">
-          <p class="au-lede">Accounts you’ve found and want to remember. <span class="au-total"><%= authors.length %> <%= authors.length === 1 ? 'author' : 'authors' %></span></p>
+          <p class="au-lede"><%= authors.length %> <%= authors.length === 1 ? 'account' : 'accounts' %> you’ve saved</p>
           <div class="au-acts">
-            <label class="btn btn-soft au-import">Import sheet<input type="file" id="auFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
-            <button type="button" class="btn btn-accent" id="auAdd">Add author</button>
+            <label class="au-import">Import sheet<input type="file" id="auFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+            <button type="button" class="btn btn-accent" id="auAdd">+ Add author</button>
           </div>
         </div>
 
         <% if (authors.length) { %>
           <div class="au-tools">
-            <label class="au-search"><span aria-hidden="true">⌕</span><input type="search" id="auQ" placeholder="Search names, characters, notes…" autocomplete="off"></label>
-            <div class="au-chips" data-f="p" role="group" aria-label="Platform">
-              <span class="au-chips-l">Platform</span>
-              <button type="button" class="au-chip on" data-v="">All</button>
-              <% platformNames.forEach(function(p){ %>
-                <button type="button" class="au-chip" data-v="<%= p %>"><%= p %> <i><%= platCount[p] %></i></button>
-              <% }) %>
-            </div>
-            <div class="au-chips" data-f="c" role="group" aria-label="Character">
-              <span class="au-chips-l">Character</span>
-              <button type="button" class="au-chip on" data-v="">All</button>
-              <% charNames.forEach(function(c){ %>
-                <button type="button" class="au-chip" data-v="<%= c %>"><%= c %> <i><%= charCount[c] %></i></button>
-              <% }) %>
-            </div>
+            <label class="au-search">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+              <input type="search" id="auQ" placeholder="Search authors or characters" aria-label="Search authors or characters" autocomplete="off">
+            </label>
+            <label class="au-dd"><span class="sr-only">Platform</span>
+              <select id="auP" class="au-sel" data-search="Search platforms…">
+                <option value="">Platform: All</option>
+                <% platformNames.forEach(function(p){ %><option value="<%= p %>"><%= p %> (<%= platCount[p] %>)</option><% }) %>
+              </select>
+            </label>
+            <label class="au-dd"><span class="sr-only">Character</span>
+              <select id="auC" class="au-sel" data-search="Search characters…">
+                <option value="">Character: All</option>
+                <% charNames.forEach(function(c){ %><option value="<%= c %>"><%= c %> (<%= charCount[c] %>)</option><% }) %>
+              </select>
+            </label>
           </div>
 
+          <%
+            var tints = ['#C2683E', '#2F5D5A', '#7A5A8C', '#8A6A3E', '#5E7FA6', '#A0566A', '#6E8B4E'];
+            function tint(n) { var h = 0; String(n || '?').split('').forEach(function(c){ h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return tints[h % tints.length]; }
+          %>
           <div class="au-table" id="auTable">
             <div class="au-row au-th" aria-hidden="true">
-              <span>#</span><span>Account</span><span>Platform</span><span>Characters</span>
+              <span>Account</span><span>Platform</span><span>Characters</span>
             </div>
-            <% authors.forEach(function(a, i){ %>
+            <% authors.forEach(function(a){ var ini = (a.name.replace(/^[@~\s]+/, '').charAt(0) || '?').toUpperCase(); var hasUrl = /^https?:\/\//i.test(a.url || ''); %>
               <div class="au-row" tabindex="0" role="button" data-id="<%= a.id %>" data-p="<%= a.platform || 'No platform' %>" data-c="<%= JSON.stringify(list(a.characters)) %>"
                    data-q="<%= [a.name, a.platform, a.characters, a.note].join(' ').toLowerCase() %>" aria-label="Edit <%= a.name %>">
-                <span class="au-n"><%= i + 1 %></span>
-                <span class="au-name"><% if (/^https?:\/\//i.test(a.url || '')) { %><a class="au-go" href="<%= a.url %>" target="_blank" rel="noopener noreferrer" title="Open <%= a.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) %>"><b><%= a.name %></b><span aria-hidden="true">↗</span></a><% } else { %><b><%= a.name %></b><% } %><% if (a.note) { %><small><%= a.note %></small><% } %></span>
+                <span class="au-name">
+                  <span class="au-av" aria-hidden="true" style="background: <%= tint(a.name) %>"><%= ini %></span>
+                  <span class="au-who">
+                    <% if (hasUrl) { %><a class="au-go" href="<%= a.url %>" target="_blank" rel="noopener noreferrer" title="Open <%= a.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) %>"><b><%= a.name %></b><span aria-hidden="true">↗</span></a><% } else { %><b><%= a.name %></b><% } %>
+                    <% if (a.note) { %><small><%= a.note %></small><% } %>
+                  </span>
+                </span>
                 <span class="au-plat" data-l="Platform"><%= a.platform %></span>
                 <span class="au-chars" data-l="Characters"><% list(a.characters).forEach(function(c){ %><em><%= c %></em><% }) %></span>
               </div>
             <% }) %>
-            <div class="empty au-none" id="auNone" hidden><div class="et">No match</div><div class="eh">Try another word or platform.</div></div>
+            <div class="empty au-none" id="auNone" hidden><div class="et">No match</div><div class="eh">Try another word, platform or character.</div></div>
+            <div class="au-foot" id="auFoot">Showing <b id="auShown"><%= authors.length %></b> of <%= authors.length %> · tap a name to open their page, tap the row to edit</div>
           </div>
         <% } else { %>
           <div class="empty">
@@ -76,34 +87,30 @@ document.addEventListener('DOMContentLoaded', function () {
   var byId = {}; authors.forEach(function (a) { byId[a.id] = a; });
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
-  // ── Search + platform and character filters ──
-  var q = document.getElementById('auQ');
-  var pick = { p: '', c: '' };
+  // ── Search + platform and character dropdowns ──
+  var q = document.getElementById('auQ'), selP = document.getElementById('auP'), selC = document.getElementById('auC');
   function filter() {
-    var words = (q.value || '').toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+    var words = (q.value || '').toLowerCase().split(/\s+/).filter(Boolean), shown = 0, p = selP.value, c = selC.value;
     document.querySelectorAll('.au-row[data-id]').forEach(function (r) {
-      var ok = (!pick.p || r.dataset.p === pick.p) &&
-        (!pick.c || JSON.parse(r.dataset.c || '[]').indexOf(pick.c) >= 0) &&
+      var ok = (!p || r.dataset.p === p) &&
+        (!c || JSON.parse(r.dataset.c || '[]').indexOf(c) >= 0) &&
         words.every(function (w) { return r.dataset.q.indexOf(w) >= 0; });
       r.hidden = !ok; if (ok) shown++;
     });
     document.getElementById('auNone').hidden = shown > 0;
+    document.getElementById('auShown').textContent = shown;
   }
   if (q) {
     // Opened from a card on the Platforms page: show that platform's authors.
     var want = new URLSearchParams(location.search).get('platform');
     if (want) {
-      var hit = [].find.call(document.querySelectorAll('.au-chips[data-f=p] .au-chip'), function (b) { return b.dataset.v.toLowerCase() === want.toLowerCase(); });
-      if (hit) { document.querySelectorAll('.au-chips[data-f=p] .au-chip').forEach(function (c) { c.classList.toggle('on', c === hit); }); pick.p = hit.dataset.v; filter(); }
+      var hit = [].find.call(selP.options, function (o) { return o.value && o.value.toLowerCase() === want.toLowerCase(); });
+      if (hit) { selP.value = hit.value; selP.dispatchEvent(new Event('change')); }
     }
     q.addEventListener('input', filter);
-    document.querySelectorAll('.au-chips').forEach(function (row) {
-      row.addEventListener('click', function (e) {
-        var b = e.target.closest('.au-chip'); if (!b) return;
-        row.querySelectorAll('.au-chip').forEach(function (c) { c.classList.toggle('on', c === b); });
-        pick[row.dataset.f] = b.dataset.v; filter();
-      });
-    });
+    selP.addEventListener('change', filter);
+    selC.addEventListener('change', filter);
+    filter();
   }
 
   // ── Add / edit form ──
