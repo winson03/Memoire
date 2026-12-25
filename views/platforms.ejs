@@ -1,0 +1,100 @@
+<%- include('partials/head', { title: 'Platforms' }) %>
+<%
+  var total = platforms.reduce(function(t, p){ return t + p.n; }, 0) + unlisted.reduce(function(t, p){ return t + p.n; }, 0);
+%>
+<div class="shell">
+  <%- include('partials/sidebar') %>
+  <main class="main">
+    <%- include('partials/topbar', { pageTitle: 'Platforms', searchAction: '/library' }) %>
+    <div class="content">
+      <div class="page pf-page" id="pfPage" data-items="<%= JSON.stringify(platforms.map(function(p){ return p.name; })) %>">
+        <div class="au-head">
+          <p class="au-lede">Where your authors post. Tap a platform to see its authors. <span class="au-total"><%= platforms.length %> <%= platforms.length === 1 ? 'platform' : 'platforms' %></span></p>
+          <form class="pf-add" id="pfAdd" autocomplete="off">
+            <input class="input" maxlength="100" placeholder="Add a platform, e.g. Bluesky" aria-label="Platform name">
+            <button type="submit" class="btn btn-accent">Add</button>
+          </form>
+        </div>
+
+        <% if (!platforms.length && !unlisted.length) { %>
+          <div class="empty"><div class="et">No platforms yet</div><div class="eh">Add one above, like X, Youtube or Pixiv.</div></div>
+        <% } %>
+
+        <div class="pf-grid">
+          <% platforms.forEach(function(p){ %>
+            <div class="pf-card" data-name="<%= p.name %>">
+              <a class="pf-open" href="/authors?platform=<%= encodeURIComponent(p.name) %>">
+                <span class="pf-name"><%= p.name %></span>
+                <span class="pf-n"><%= p.n %> <%= p.n === 1 ? 'author' : 'authors' %></span>
+              </a>
+              <div class="pf-acts">
+                <button type="button" class="pf-act" data-act="rename" data-n="<%= p.n %>">Rename</button>
+                <button type="button" class="pf-act pf-rm" data-act="remove" data-n="<%= p.n %>">Remove</button>
+              </div>
+            </div>
+          <% }) %>
+        </div>
+
+        <% if (unlisted.length) { %>
+          <h2 class="pf-sub">Not in your list</h2>
+          <p class="pf-sub-l">Your authors use these names, but they aren’t platforms in your list yet. Rename one to merge it, for example Twitter → X, or add it as it is.</p>
+          <div class="pf-grid">
+            <% unlisted.forEach(function(p){ %>
+              <div class="pf-card pf-card-un" data-name="<%= p.name %>">
+                <a class="pf-open" href="/authors?platform=<%= encodeURIComponent(p.name) %>">
+                  <span class="pf-name"><%= p.name %></span>
+                  <span class="pf-n"><%= p.n %> <%= p.n === 1 ? 'author' : 'authors' %></span>
+                </a>
+                <div class="pf-acts">
+                  <button type="button" class="pf-act" data-act="rename" data-n="<%= p.n %>">Rename</button>
+                  <button type="button" class="pf-act" data-act="add">Add to list</button>
+                </div>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+
+        <% if (none) { %><p class="pf-none"><a href="/authors?platform=No%20platform"><%= none %> <%= none === 1 ? 'author has' : 'authors have' %> no platform</a></p><% } %>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var page = document.getElementById('pfPage');
+  var items = JSON.parse(page.dataset.items || '[]');
+  function saveList(next, msg) {
+    return postJSON('/authors/lists/platforms', { items: next }).then(function () {
+      showToast(msg, 'success'); setTimeout(function () { location.reload(); }, 700);
+    }, function (err) { showToast(err.message, 'error'); });
+  }
+  document.getElementById('pfAdd').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var input = this.querySelector('input');
+    var have = items.map(function (v) { return v.toLowerCase(); });
+    var add = input.value.split(/[,，、\n]+/).map(function (v) { return v.trim(); }).filter(function (v) { return v && have.indexOf(v.toLowerCase()) < 0; });
+    if (!add.length) { input.value = ''; return; }
+    saveList(items.concat(add), 'Added ' + add.join(', '));
+  });
+  page.addEventListener('click', function (e) {
+    var b = e.target.closest('.pf-act'); if (!b) return;
+    var name = b.closest('.pf-card').dataset.name, n = Number(b.dataset.n || 0);
+    if (b.dataset.act === 'add') return saveList(items.concat([name]), 'Added ' + name);
+    if (b.dataset.act === 'remove') {
+      return openDialog({ title: 'Remove “' + name + '”?', body: n ? 'It leaves your list. The ' + n + (n === 1 ? ' author' : ' authors') + ' with it keep it, and it shows under “Not in your list”.' : 'It leaves your list.',
+        confirmLabel: 'Remove', danger: true, onConfirm: function () { saveList(items.filter(function (v) { return v !== name; }), 'Removed ' + name); } });
+    }
+    openDialog({ title: 'Rename “' + name + '”', body: (n ? n + (n === 1 ? ' author has' : ' authors have') + ' it and will change too. ' : '') + 'Use a name already in your list to merge them.',
+      label: 'New name', value: name, confirmLabel: 'Rename',
+      onConfirm: function (to) {
+        if (to === name) return;
+        postJSON('/authors/lists/platforms/rename', { from: name, to: to }).then(function (d) {
+          showToast('Renamed to “' + to + '”' + (d.changed ? ' on ' + d.changed + (d.changed === 1 ? ' author' : ' authors') : ''), 'success');
+          setTimeout(function () { location.reload(); }, 800);
+        }, function (err) { showToast(err.message, 'error'); });
+      } });
+  });
+});
+</script>
+<%- include('partials/foot') %>

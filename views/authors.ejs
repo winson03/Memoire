@@ -90,6 +90,12 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('auNone').hidden = shown > 0;
   }
   if (q) {
+    // Opened from a card on the Platforms page: show that platform's authors.
+    var want = new URLSearchParams(location.search).get('platform');
+    if (want) {
+      var hit = [].find.call(document.querySelectorAll('.au-chips[data-f=p] .au-chip'), function (b) { return b.dataset.v.toLowerCase() === want.toLowerCase(); });
+      if (hit) { document.querySelectorAll('.au-chips[data-f=p] .au-chip').forEach(function (c) { c.classList.toggle('on', c === hit); }); pick.p = hit.dataset.v; filter(); }
+    }
     q.addEventListener('input', filter);
     document.querySelectorAll('.au-chips').forEach(function (row) {
       row.addEventListener('click', function (e) {
@@ -102,7 +108,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // ── Add / edit form ──
   // Platform comes from a dropdown and characters from tap-to-pick chips; both
-  // lists are kept in Settings → Authors.
+  // lists are kept on the Platforms page and in Settings → Characters.
   var PLATFORMS = JSON.parse(page.dataset.platforms || '[]');
   var CHARACTERS = JSON.parse(page.dataset.characters || '[]');
   function splitChars(t) { return String(t || '').split(/[,\n、，]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -122,11 +128,11 @@ document.addEventListener('DOMContentLoaded', function () {
         (chars.length
           ? (chars.length > 12 ? '<input class="input au-cq" type="search" placeholder="Find a character…" aria-label="Find a character">' : '') +
             '<div class="au-pick" role="group" aria-label="Characters">' + chars.map(function (c) { return '<button type="button" class="au-pc' + (picked.indexOf(c) >= 0 ? ' on' : '') + '" aria-pressed="' + (picked.indexOf(c) >= 0) + '" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>'
-          : '<p class="au-hint">No characters yet. Add them in <a href="/settings#authors">Settings → Authors</a>.</p>') +
+          : '<p class="au-hint">No characters yet. Add them in <a href="/settings#authors">Settings → Characters</a>.</p>') +
       '</div>' +
       '<div class="au-f"><label class="field-label" for="auF_note">Note</label><textarea class="input" id="auF_note" name="note" rows="2" placeholder="Anything to remember">' + esc(a ? a.note : '') + '</textarea></div>' +
       '</div>' +
-      '<p class="au-hint">Platforms and characters to choose from are set in <a href="/settings#authors">Settings → Authors</a>.</p>' +
+      '<p class="au-hint">Add platforms on the <a href="/platforms">Platforms</a> page, and characters in <a href="/settings#authors">Settings → Characters</a>.</p>' +
       '<div class="dialog-actions">' + (a ? '<button type="button" class="btn-delete au-del">Delete</button>' : '') +
       '<button type="button" class="dialog-cancel">Cancel</button><button type="submit" class="dialog-confirm accent">' + (a ? 'Save' : 'Add') + '</button></div></form>';
     document.body.appendChild(bd);

@@ -879,8 +879,8 @@ router.get('/settings', async (req, res) => {
     driveStatus,
     driveMinMb: Number(process.env.GDRIVE_VIDEO_MIN_MB || 15),
     fastPreviewOn: Settings.getBool('fast_preview'),
-    authorLists: { platforms: Authors.getList(req.user.id, 'platforms'), characters: Authors.getList(req.user.id, 'characters') },
-    authorUnlisted: { platforms: Authors.unlisted(req.user.id, 'platforms'), characters: Authors.unlisted(req.user.id, 'characters') },
+    authorLists: { characters: Authors.getList(req.user.id, 'characters') },
+    authorUnlisted: { characters: Authors.unlisted(req.user.id, 'characters') },
   });
 });
 

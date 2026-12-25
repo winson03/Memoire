@@ -87,10 +87,10 @@
         <% } %>
 
         <section class="settings-section" id="authors">
-          <h3 style="margin-bottom:6px;">Authors</h3>
-          <p style="margin:0 0 18px;color:rgba(58,50,42,0.5);font-size:14px;line-height:1.5;max-width:560px;">The platforms and characters you pick from when adding an author on the <a href="/authors" style="color:var(--accent);font-weight:600;">Authors</a> page. Tap a name to rename it: every author with it changes too. Removing one doesn’t change authors that already have it.</p>
-          <div class="al-lists">
-            <% [['platforms', 'Platforms', 'e.g. X'], ['characters', 'Characters', 'e.g. a character name']].forEach(function(l){ %>
+          <h3 style="margin-bottom:6px;">Characters</h3>
+          <p style="margin:0 0 18px;color:rgba(58,50,42,0.5);font-size:14px;line-height:1.5;max-width:560px;">The characters you pick from when adding an author on the <a href="/authors" style="color:var(--accent);font-weight:600;">Authors</a> page (platforms are on the <a href="/platforms" style="color:var(--accent);font-weight:600;">Platforms</a> page). Tap a name to rename it: every author with it changes too. Removing one doesn’t change authors that already have it.</p>
+          <div class="al-lists al-lists-one">
+            <% [['characters', 'Characters', 'e.g. a character name']].forEach(function(l){ %>
               <div class="al-list" data-kind="<%= l[0] %>" data-items="<%= JSON.stringify(authorLists[l[0]]) %>" data-unlisted="<%= JSON.stringify(authorUnlisted[l[0]]) %>">
                 <h4><%= l[1] %> <i></i></h4>
                 <form class="al-add" autocomplete="off">

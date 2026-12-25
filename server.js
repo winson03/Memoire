@@ -155,6 +155,7 @@ app.use('/inbox', require('./routes/inbox'));
 app.use('/duplicates', require('./routes/dupes'));
 app.use('/subscriptions', require('./routes/subscriptions'));
 app.use('/authors', require('./routes/authors'));
+app.use('/platforms', require('./routes/platforms'));
 app.use('/push', require('./routes/push'));
 // Collections feature disabled — router unmounted (see routes/collections.js).
 // app.use('/collections', require('./routes/collections'));
