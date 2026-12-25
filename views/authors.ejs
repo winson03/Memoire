@@ -1,0 +1,177 @@
+<%- include('partials/head', { title: 'Authors' }) %>
+<%
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // Text with web links turned into short clickable links (http/https only).
+  function linkify(t) {
+    return String(t || '').split(/(https?:\/\/[^\s,]+)/g).map(function(part, i){
+      if (i % 2) { var short = part.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''); return '<a href="' + esc(part) + '" target="_blank" rel="noopener noreferrer">' + esc(short.length > 34 ? short.slice(0, 33) + '…' : short) + '</a>'; }
+      return esc(part).replace(/\n/g, '<br>');
+    }).join('');
+  }
+  function list(t) { return String(t || '').split(/[,\n、，]+/).map(function(s){ return s.trim(); }).filter(Boolean); }
+  var platforms = {};
+  authors.forEach(function(a){ var p = a.platform || 'No platform'; platforms[p] = (platforms[p] || 0) + 1; });
+  var platformNames = Object.keys(platforms).sort(function(a, b){ return platforms[b] - platforms[a] || a.localeCompare(b); });
+  var contents = {};
+  authors.forEach(function(a){ if (a.content) contents[a.content] = 1; });
+%>
+<div class="shell">
+  <%- include('partials/sidebar') %>
+  <main class="main">
+    <%- include('partials/topbar', { pageTitle: 'Authors', searchAction: '/library' }) %>
+    <div class="content">
+      <div class="page au-page" id="auPage" data-authors="<%= JSON.stringify(authors) %>">
+        <div class="au-head">
+          <p class="au-lede">Accounts you’ve found and want to remember. <span class="au-total"><%= authors.length %> <%= authors.length === 1 ? 'author' : 'authors' %></span></p>
+          <div class="au-acts">
+            <label class="btn btn-soft au-import">Import CSV<input type="file" id="auFile" accept=".csv,text/csv" hidden></label>
+            <button type="button" class="btn btn-accent" id="auAdd">Add author</button>
+          </div>
+        </div>
+
+        <% if (authors.length) { %>
+          <div class="au-tools">
+            <label class="au-search"><span aria-hidden="true">⌕</span><input type="search" id="auQ" placeholder="Search names, characters, links…" autocomplete="off"></label>
+            <div class="au-chips" id="auChips" role="group" aria-label="Platform">
+              <button type="button" class="au-chip on" data-p="">All <i><%= authors.length %></i></button>
+              <% platformNames.forEach(function(p){ %>
+                <button type="button" class="au-chip" data-p="<%= p %>"><%= p %> <i><%= platforms[p] %></i></button>
+              <% }) %>
+            </div>
+          </div>
+
+          <div class="au-table" id="auTable">
+            <div class="au-row au-th" aria-hidden="true">
+              <span>#</span><span>Account</span><span>Platform</span><span>Characters</span><span>Death / Nudity</span><span>Patreon</span><span>Price / month</span><span>Other platforms</span>
+            </div>
+            <% authors.forEach(function(a, i){ %>
+              <div class="au-row" tabindex="0" role="button" data-id="<%= a.id %>" data-p="<%= a.platform || 'No platform' %>"
+                   data-q="<%= [a.name, a.platform, a.characters, a.content, a.patreon, a.other, a.note].join(' ').toLowerCase() %>" aria-label="Edit <%= a.name %>">
+                <span class="au-n"><%= i + 1 %></span>
+                <span class="au-name"><b><%= a.name %></b><% if (a.note) { %><small><%= a.note %></small><% } %></span>
+                <span class="au-plat" data-l="Platform"><%= a.platform %></span>
+                <span class="au-chars" data-l="Characters"><% list(a.characters).forEach(function(c){ %><em><%= c %></em><% }) %></span>
+                <span class="au-cont" data-l="Death / Nudity"><%= a.content %></span>
+                <span class="au-link" data-l="Patreon"><%- linkify(a.patreon) %></span>
+                <span class="au-price" data-l="Price / month"><%= a.price %></span>
+                <span class="au-link" data-l="Other platforms"><%- linkify(a.other) %></span>
+              </div>
+            <% }) %>
+            <div class="empty au-none" id="auNone" hidden><div class="et">No match</div><div class="eh">Try another word or platform.</div></div>
+          </div>
+        <% } else { %>
+          <div class="empty">
+            <div class="et">No authors yet</div>
+            <div class="eh">Add one, or bring in your Google Sheet: open the Channel tab, choose File → Download → CSV, then Import CSV here.</div>
+          </div>
+        <% } %>
+
+        <datalist id="auPlatforms"><% Object.keys(platforms).filter(function(p){ return p !== 'No platform'; }).concat(['X', 'Patreon', 'Pixiv', 'Bluesky', 'Telegram', 'OnlyFans', 'Fansly']).filter(function(p, i, arr){ return arr.indexOf(p) === i; }).forEach(function(p){ %><option value="<%= p %>"><% }) %></datalist>
+        <datalist id="auContents"><% Object.keys(contents).forEach(function(c){ %><option value="<%= c %>"><% }) %></datalist>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var page = document.getElementById('auPage');
+  var authors = JSON.parse(page.dataset.authors || '[]');
+  var byId = {}; authors.forEach(function (a) { byId[a.id] = a; });
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  // ── Search + platform filter ──
+  var q = document.getElementById('auQ'), chips = document.getElementById('auChips');
+  var plat = '';
+  function filter() {
+    var words = (q.value || '').toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+    document.querySelectorAll('.au-row[data-id]').forEach(function (r) {
+      var ok = (!plat || r.dataset.p === plat) && words.every(function (w) { return r.dataset.q.indexOf(w) >= 0; });
+      r.hidden = !ok; if (ok) shown++;
+    });
+    document.getElementById('auNone').hidden = shown > 0;
+  }
+  if (q) {
+    q.addEventListener('input', filter);
+    chips.addEventListener('click', function (e) {
+      var b = e.target.closest('.au-chip'); if (!b) return;
+      chips.querySelectorAll('.au-chip').forEach(function (c) { c.classList.toggle('on', c === b); });
+      plat = b.dataset.p; filter();
+    });
+  }
+
+  // ── Add / edit form ──
+  var FIELDS = [
+    ['name', 'Account name', 'input', 'e.g. @someone', true],
+    ['platform', 'Platform', 'input', 'X, Patreon…', false, 'auPlatforms'],
+    ['characters', 'Characters', 'textarea', 'Separate with commas'],
+    ['content', 'Death / Nudity', 'input', 'e.g. Nudity', false, 'auContents'],
+    ['patreon', 'Patreon', 'input', 'Link or name'],
+    ['price', 'Price / month', 'input', 'e.g. $5'],
+    ['other', 'Other platforms', 'textarea', 'Links, one per line'],
+    ['note', 'Note', 'textarea', 'Anything to remember'],
+  ];
+  function openForm(a) {
+    var bd = document.createElement('div');
+    bd.className = 'dialog-backdrop';
+    bd.innerHTML = '<form class="dialog-card au-form" role="dialog" aria-modal="true" autocomplete="off">' +
+      '<h3>' + (a ? 'Edit author' : 'Add author') + '</h3><div class="au-grid">' +
+      FIELDS.map(function (f) {
+        var v = esc(a ? a[f[0]] : ''), id = 'auF_' + f[0];
+        var ctl = f[2] === 'textarea'
+          ? '<textarea class="input" id="' + id + '" name="' + f[0] + '" rows="2" placeholder="' + f[3] + '">' + v + '</textarea>'
+          : '<input class="input" id="' + id + '" name="' + f[0] + '" value="' + v + '" placeholder="' + f[3] + '"' + (f[4] ? ' required' : '') + (f[5] ? ' list="' + f[5] + '"' : '') + '>';
+        return '<div class="au-f au-f-' + f[0] + '"><label class="field-label" for="' + id + '">' + f[1] + '</label>' + ctl + '</div>';
+      }).join('') + '</div>' +
+      '<div class="dialog-actions">' + (a ? '<button type="button" class="btn-delete au-del">Delete</button>' : '') +
+      '<button type="button" class="dialog-cancel">Cancel</button><button type="submit" class="dialog-confirm accent">' + (a ? 'Save' : 'Add') + '</button></div></form>';
+    document.body.appendChild(bd);
+    var form = bd.querySelector('form');
+    setTimeout(function () { form.elements.name.focus(); }, 30);
+    function close() { bd.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    bd.addEventListener('mousedown', function (e) { if (e.target === bd) close(); });
+    bd.querySelector('.dialog-cancel').addEventListener('click', close);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var body = {}; FIELDS.forEach(function (f) { body[f[0]] = form.elements[f[0]].value; });
+      var btn = form.querySelector('.dialog-confirm'); btn.disabled = true;
+      postJSON(a ? '/authors/' + a.id : '/authors', body).then(function () { location.reload(); }, function (err) { btn.disabled = false; showToast(err.message, 'error'); });
+    });
+    var del = bd.querySelector('.au-del');
+    if (del) del.addEventListener('click', function () {
+      close();
+      openDialog({ title: 'Delete ' + a.name + '?', body: 'This removes the author from your list. It can’t be undone.', confirmLabel: 'Delete', danger: true,
+        onConfirm: function () { postJSON('/authors/' + a.id + '/delete').then(function () { location.reload(); }, function (err) { showToast(err.message, 'error'); }); } });
+    });
+  }
+  document.getElementById('auAdd').addEventListener('click', function () { openForm(null); });
+  var table = document.getElementById('auTable');
+  if (table) {
+    table.addEventListener('click', function (e) {
+      if (e.target.closest('a')) return;
+      var r = e.target.closest('.au-row[data-id]'); if (r) openForm(byId[r.dataset.id]);
+    });
+    table.addEventListener('keydown', function (e) {
+      var r = e.target.closest('.au-row[data-id]');
+      if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openForm(byId[r.dataset.id]); }
+    });
+  }
+
+  // ── Import CSV ──
+  document.getElementById('auFile').addEventListener('change', function () {
+    var file = this.files[0]; if (!file) return;
+    var fd = new FormData(); fd.append('file', file);
+    var t = showToast('Importing…', 'info', 0);
+    fetch('/authors/import', { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Import failed'); return d; }); })
+      .then(function (d) {
+        t.done('Added ' + d.added + (d.skipped ? ' · skipped ' + d.skipped + ' (already in the list, or no name)' : ''), 'success');
+        setTimeout(function () { location.reload(); }, 1400);
+      }, function (err) { t.done(err.message, 'error', 5000); });
+    this.value = '';
+  });
+});
+</script>
+<%- include('partials/foot') %>
