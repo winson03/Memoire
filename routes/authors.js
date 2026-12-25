@@ -41,6 +41,12 @@ router.post('/lists/:kind/rename', (req, res) => {
   res.json({ ok: true, ...r });
 });
 
+// Platforms → Check from links: preview, then apply.
+router.post('/platforms/check', (req, res) => {
+  if ((req.body || {}).apply) return res.json({ ok: true, changed: Authors.applyPlatformChanges(req.user.id) });
+  res.json({ ok: true, changes: Authors.platformChanges(req.user.id) });
+});
+
 router.post('/', (req, res) => {
   const b = req.body || {};
   if (!String(b.name || '').trim()) return res.status(400).json({ error: 'Give the account a name.' });
@@ -78,6 +84,7 @@ router.post('/:id', (req, res) => {
   const b = req.body || {};
   if (!String(b.name || '').trim()) return res.status(400).json({ error: 'Give the account a name.' });
   const before = Authors.find(id, req.user.id);
+  if (!String(b.platform || '').trim() && /^https?:\/\//i.test(b.url || '')) b.platform = Authors.platformFor(b.url, Authors.getList(req.user.id, 'platforms')) || '';
   const a = Authors.update(id, req.user.id, b);
   if (a.url && a.url !== before.url) Authors.refreshAvatar(id);
   res.json({ ok: true, author: a });

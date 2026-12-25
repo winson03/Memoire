@@ -1996,3 +1996,13 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .au-go { display: inline-flex; align-items: baseline; gap: 5px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 .au-go span { font-size: 12px; color: var(--accent); font-weight: 700; }
 .au-go:hover b { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+.pf-top { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.pf-check { max-width: 520px; }
+.pf-chk-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; }
+.pf-chk-list details { background: rgba(255,255,255,0.7); border: 1px solid rgba(58,50,42,0.08); border-radius: 11px; padding: 10px 14px; }
+.pf-chk-list summary { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; font-size: 14.5px; list-style: none; }
+.pf-chk-list summary::-webkit-details-marker { display: none; }
+.pf-chk-list summary b { font-weight: 600; }
+.pf-chk-list summary span { font-weight: 700; color: var(--accent); }
+.pf-chk-list details p { margin: 8px 0 0; font-size: 13px; color: rgba(58,50,42,0.72); line-height: 1.5; }
