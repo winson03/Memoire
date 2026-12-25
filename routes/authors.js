@@ -9,6 +9,7 @@ const router = express.Router();
 const { ensureAuth } = require('../middleware/auth');
 const Authors = require('../lib/authors');
 const xlsx = require('../lib/xlsx');
+const { Folders } = require('../lib/queries');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
 
@@ -16,7 +17,9 @@ router.use(ensureAuth);
 
 router.get('/', (req, res) => {
   Authors.backfillAvatars(req.user.id);
+  const folders = Folders.listForUser(req.user.id).map((f) => ({ id: f.id, name: f.name }));
   res.render('authors', {
+    folders,
     path: '/authors',
     authors: Authors.listFor(req.user.id),
     platforms: Authors.getList(req.user.id, 'platforms'),
@@ -41,6 +44,12 @@ router.post('/lists/:kind/rename', (req, res) => {
   res.json({ ok: true, ...r });
 });
 
+// Link folders: authors and folders with the same name. Preview, then apply.
+router.post('/folders/match', (req, res) => {
+  if ((req.body || {}).apply) return res.json({ ok: true, linked: Authors.applyFolderMatches(req.user.id) });
+  res.json({ ok: true, matches: Authors.folderMatches(req.user.id) });
+});
+
 // Platforms → Check from links: preview, then apply.
 router.post('/platforms/check', (req, res) => {
   if ((req.body || {}).apply) return res.json({ ok: true, changed: Authors.applyPlatformChanges(req.user.id) });
@@ -50,7 +59,8 @@ router.post('/platforms/check', (req, res) => {
 router.post('/', (req, res) => {
   const b = req.body || {};
   if (!String(b.name || '').trim()) return res.status(400).json({ error: 'Give the account a name.' });
-  const a = Authors.create(req.user.id, b);
+  let a = Authors.create(req.user.id, b);
+  if ('folder_id' in b) { Authors.setFolder(a.id, req.user.id, b.folder_id); a = Authors.find(a.id, req.user.id); }
   if (a.url) Authors.refreshAvatar(a.id);
   res.json({ ok: true, author: a });
 });
@@ -85,7 +95,8 @@ router.post('/:id', (req, res) => {
   if (!String(b.name || '').trim()) return res.status(400).json({ error: 'Give the account a name.' });
   const before = Authors.find(id, req.user.id);
   if (!String(b.platform || '').trim() && /^https?:\/\//i.test(b.url || '')) b.platform = Authors.platformFor(b.url, Authors.getList(req.user.id, 'platforms')) || '';
-  const a = Authors.update(id, req.user.id, b);
+  let a = Authors.update(id, req.user.id, b);
+  if ('folder_id' in b) { Authors.setFolder(id, req.user.id, b.folder_id); a = Authors.find(id, req.user.id); }
   if (a.url && a.url !== before.url) Authors.refreshAvatar(id);
   res.json({ ok: true, author: a });
 });

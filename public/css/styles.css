@@ -2006,3 +2006,10 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .pf-chk-list summary b { font-weight: 600; }
 .pf-chk-list summary span { font-weight: 700; color: var(--accent); }
 .pf-chk-list details p { margin: 8px 0 0; font-size: 13px; color: rgba(58,50,42,0.72); line-height: 1.5; }
+
+.au-import { border: none; background: none; font-family: inherit; }
+.au-folder { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; font-size: 12.5px; font-weight: 600; color: rgba(58,50,42,0.72); text-decoration: none; padding: 2px 0; }
+.au-folder:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.au-lk { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 10px; align-items: center; padding: 9px 14px; border-radius: 10px; background: rgba(255,255,255,0.7); font-size: 14px; }
+.au-lk b { font-weight: 600; overflow-wrap: anywhere; }
+.au-lk span { color: rgba(58,50,42,0.72); overflow-wrap: anywhere; }

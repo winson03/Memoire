@@ -26,6 +26,8 @@ router.post('/', (req, res) => {
   if (!folder) {
     const existing = Folders.listForUser(req.user.id);
     folder = Folders.create(req.user.id, name, FOLDER_PALETTE[existing.length % FOLDER_PALETTE.length], null);
+    // Every new folder is an author too (see Authors).
+    try { require('../lib/authors').forNewFolder(req.user.id, folder); } catch (e) { console.warn('[authors] folder → author:', e.message); }
   }
   if (wantsJson(req)) return res.json({ id: folder.id, name: folder.name });
   res.redirect('/library?folder=' + folder.id);
@@ -57,6 +59,7 @@ router.post('/:id/delete', (req, res) => {
     Books.listByFolder(folder.id).filter((b) => b.user_id === req.user.id).forEach((b) => trash.trashStory(b));
     db.prepare('SELECT * FROM gallery_images WHERE folder_id = ? AND user_id = ?').all(folder.id, req.user.id).forEach((g) => trash.trashPhoto(g));
     Folders.removeWithContents(folder.id); // only the empty folder row is left to remove
+    require('../lib/authors').unlinkFolder(folder.id); // its author stays, without a folder
     req.flash('info', `Folder “${folder.name}” deleted. Its stories and photos are in Recently deleted for 30 days.`);
   }
   res.redirect('/library');
