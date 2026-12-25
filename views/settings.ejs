@@ -86,6 +86,23 @@
         </section>
         <% } %>
 
+        <section class="settings-section" id="authors">
+          <h3 style="margin-bottom:6px;">Authors</h3>
+          <p style="margin:0 0 18px;color:rgba(58,50,42,0.5);font-size:14px;line-height:1.5;max-width:560px;">The platforms and characters you pick from when adding an author on the <a href="/authors" style="color:var(--accent);font-weight:600;">Authors</a> page. Removing one here doesn’t change authors that already have it.</p>
+          <div class="al-lists">
+            <% [['platforms', 'Platforms', 'e.g. X'], ['characters', 'Characters', 'e.g. a character name']].forEach(function(l){ %>
+              <div class="al-list" data-kind="<%= l[0] %>" data-items="<%= JSON.stringify(authorLists[l[0]]) %>">
+                <h4><%= l[1] %> <i></i></h4>
+                <form class="al-add" autocomplete="off">
+                  <input class="input" maxlength="100" placeholder="<%= l[2] %>" aria-label="Add to <%= l[1].toLowerCase() %>">
+                  <button type="submit" class="btn btn-soft">Add</button>
+                </form>
+                <div class="al-items"></div>
+              </div>
+            <% }) %>
+          </div>
+        </section>
+
         <section class="danger-section">
           <h3>Danger zone</h3>
           <p>Signing out keeps your stories. Deleting your account removes everything, including your stored media.</p>
@@ -105,4 +122,36 @@
     </div>
   </main>
 </div>
+<script>
+// Settings → Authors: add (several at once, separated by commas) and remove;
+// every change is saved straight away.
+document.querySelectorAll('.al-list').forEach(function (box) {
+  var kind = box.dataset.kind, items = JSON.parse(box.dataset.items || '[]');
+  var wrap = box.querySelector('.al-items'), count = box.querySelector('h4 i'), input = box.querySelector('input');
+  function render() {
+    count.textContent = items.length;
+    wrap.innerHTML = items.length ? '' : '<p class="al-empty">None yet.</p>';
+    items.forEach(function (v, i) {
+      var el = document.createElement('span'); el.className = 'al-item';
+      el.appendChild(document.createTextNode(v));
+      var x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + v);
+      x.addEventListener('click', function () { items.splice(i, 1); save(); });
+      el.appendChild(x); wrap.appendChild(el);
+    });
+  }
+  function save() {
+    render();
+    postJSON('/authors/lists/' + kind, { items: items }).then(function (d) { items = d.items; render(); }, function (err) { showToast(err.message, 'error'); });
+  }
+  box.querySelector('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var have = items.map(function (v) { return v.toLowerCase(); });
+    input.value.split(/[,，、\n]+/).map(function (v) { return v.trim(); }).filter(Boolean).forEach(function (v) {
+      if (have.indexOf(v.toLowerCase()) < 0) { items.push(v); have.push(v.toLowerCase()); }
+    });
+    input.value = ''; input.focus(); save();
+  });
+  render();
+});
+</script>
 <%- include('partials/foot') %>

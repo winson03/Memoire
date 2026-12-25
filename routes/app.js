@@ -14,6 +14,7 @@ const { statusLabel, readersTxt } = require('../lib/themes');
 const storage = require('../lib/storage');
 const drive = require('../lib/drive');
 const Settings = require('../lib/settings');
+const Authors = require('../lib/authors');
 const bcrypt = require('bcryptjs');
 
 const avatarUpload = multer({
@@ -878,6 +879,7 @@ router.get('/settings', async (req, res) => {
     driveStatus,
     driveMinMb: Number(process.env.GDRIVE_VIDEO_MIN_MB || 15),
     fastPreviewOn: Settings.getBool('fast_preview'),
+    authorLists: { platforms: Authors.getList(req.user.id, 'platforms'), characters: Authors.getList(req.user.id, 'characters') },
   });
 });
 

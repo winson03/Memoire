@@ -13,7 +13,19 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 router.use(ensureAuth);
 
 router.get('/', (req, res) => {
-  res.render('authors', { path: '/authors', authors: Authors.listFor(req.user.id) });
+  res.render('authors', {
+    path: '/authors',
+    authors: Authors.listFor(req.user.id),
+    platforms: Authors.getList(req.user.id, 'platforms'),
+    characters: Authors.getList(req.user.id, 'characters'),
+  });
+});
+
+// Settings → Authors: save the whole list of platforms or characters.
+router.post('/lists/:kind', (req, res) => {
+  const kind = req.params.kind;
+  if (!Authors.KINDS.includes(kind)) return res.status(404).json({ error: 'Unknown list.' });
+  res.json({ ok: true, items: Authors.setList(req.user.id, kind, (req.body || {}).items) });
 });
 
 router.post('/', (req, res) => {
