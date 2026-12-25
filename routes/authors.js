@@ -46,8 +46,8 @@ router.post('/lists/:kind/rename', (req, res) => {
 
 // Link folders: authors and folders with the same name. Preview, then apply.
 router.post('/folders/match', (req, res) => {
-  if ((req.body || {}).apply) return res.json({ ok: true, linked: Authors.applyFolderMatches(req.user.id) });
-  res.json({ ok: true, matches: Authors.folderMatches(req.user.id) });
+  if ((req.body || {}).apply) return res.json({ ok: true, ...Authors.applyFolderMatches(req.user.id) });
+  res.json({ ok: true, matches: Authors.folderMatches(req.user.id), create: Authors.foldersWithoutAuthor(req.user.id) });
 });
 
 // Platforms → Check from links: preview, then apply.

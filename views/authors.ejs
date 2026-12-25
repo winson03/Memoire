@@ -49,17 +49,25 @@
             var tints = ['#C2683E', '#2F5D5A', '#7A5A8C', '#8A6A3E', '#5E7FA6', '#A0566A', '#6E8B4E'];
             function tint(n) { var h = 0; String(n || '?').split('').forEach(function(c){ h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return tints[h % tints.length]; }
           %>
+          <% var noLink = authors.filter(function(a){ return !/^https?:\/\//i.test(a.url || ''); }).length; %>
+          <% if (noLink) { %>
+            <div class="au-warn" role="status">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01"></path><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>
+              <span><b><%= noLink %> <%= noLink === 1 ? 'author has' : 'authors have' %> no link yet.</b> Add one so their picture and platform fill in.</span>
+              <button type="button" class="au-warn-btn" id="auMissing" aria-pressed="false">Show them</button>
+            </div>
+          <% } %>
           <div class="au-table" id="auTable">
             <div class="au-row au-th" aria-hidden="true">
               <span>Account</span><span>Platform</span><span>Characters</span>
             </div>
             <% authors.forEach(function(a){ var ini = (a.name.replace(/^[@~\s]+/, '').charAt(0) || '?').toUpperCase(); var hasUrl = /^https?:\/\//i.test(a.url || ''); %>
               <div class="au-row" tabindex="0" role="button" data-id="<%= a.id %>" data-p="<%= a.platform || 'No platform' %>" data-c="<%= JSON.stringify(list(a.characters)) %>"
-                   data-q="<%= [a.name, a.platform, a.characters, a.note].join(' ').toLowerCase() %>" aria-label="Edit <%= a.name %>">
+                   data-q="<%= [a.name, a.platform, a.characters, a.note].join(' ').toLowerCase() %>" data-nolink="<%= hasUrl ? '' : '1' %>" aria-label="Edit <%= a.name %>">
                 <span class="au-name">
                   <span class="au-av" aria-hidden="true" style="background: <%= tint(a.name) %>"><%= ini %><% if (a.avatar) { %><img src="/authors/<%= a.id %>/avatar?v=<%= encodeURIComponent(a.avatar) %>" alt="" loading="lazy" onerror="this.remove()"><% } %></span>
                   <span class="au-who">
-                    <% if (hasUrl) { %><a class="au-go" href="<%= a.url %>" target="_blank" rel="noopener noreferrer" title="Open <%= a.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) %>"><b><%= a.name %></b><span aria-hidden="true">↗</span></a><% } else { %><b><%= a.name %></b><% } %>
+                    <% if (hasUrl) { %><a class="au-go" href="<%= a.url %>" target="_blank" rel="noopener noreferrer" title="Open <%= a.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) %>"><b><%= a.name %></b><span aria-hidden="true">↗</span></a><% } else { %><b><%= a.name %></b><span class="au-nolink">No link</span><% } %>
                     <% if (a.folder_id && folderName[a.folder_id]) { %><a class="au-folder" href="/library?folder=<%= a.folder_id %>" title="Open folder “<%= folderName[a.folder_id] %>”"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><%= folderName[a.folder_id] %></a><% } %>
                     <% if (a.note) { %><small><%= a.note %></small><% } %>
                   </span>
@@ -92,10 +100,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // ── Search + platform and character dropdowns ──
   var q = document.getElementById('auQ'), selP = document.getElementById('auP'), selC = document.getElementById('auC');
+  var missBtn = document.getElementById('auMissing');
+  if (missBtn) missBtn.addEventListener('click', function () {
+    var on = missBtn.getAttribute('aria-pressed') !== 'true';
+    missBtn.setAttribute('aria-pressed', on); missBtn.textContent = on ? 'Show all' : 'Show them'; filter();
+  });
   function filter() {
     var words = (q.value || '').toLowerCase().split(/\s+/).filter(Boolean), shown = 0, p = selP.value, c = selC.value;
+    var miss = missBtn && missBtn.getAttribute('aria-pressed') === 'true';
     document.querySelectorAll('.au-row[data-id]').forEach(function (r) {
-      var ok = (!p || r.dataset.p === p) &&
+      var ok = (!miss || r.dataset.nolink) && (!p || r.dataset.p === p) &&
         (!c || JSON.parse(r.dataset.c || '[]').indexOf(c) >= 0) &&
         words.every(function (w) { return r.dataset.q.indexOf(w) >= 0; });
       r.hidden = !ok; if (ok) shown++;
@@ -207,14 +221,17 @@ document.addEventListener('DOMContentLoaded', function () {
     var btn = this; btn.disabled = true;
     postJSON('/authors/folders/match', {}).then(function (d) {
       btn.disabled = false;
-      var m = d.matches || [];
-      if (!m.length) return showToast('No unlinked folders share a name with an author. Pick a folder in an author’s edit form instead.', 'info', 5000);
+      var m = d.matches || [], mk = d.create || [];
+      if (!m.length && !mk.length) return showToast('Every folder already has its author.', 'success', 4000);
       var bd = document.createElement('div'); bd.className = 'dialog-backdrop';
       bd.innerHTML = '<div class="dialog-card pf-check" role="dialog" aria-modal="true" aria-labelledby="auLkT">' +
-        '<h3 id="auLkT">Link ' + m.length + (m.length === 1 ? ' folder' : ' folders') + '</h3>' +
-        '<p>These folders have the same name as an author. Nothing changes until you link them.</p>' +
-        '<div class="pf-chk-list au-lk-list">' + m.map(function (x) { return '<div class="au-lk"><b>' + esc(x.name) + '</b><span aria-hidden="true">→</span><span>' + esc(x.folder) + '</span></div>'; }).join('') + '</div>' +
-        '<div class="dialog-actions"><button type="button" class="dialog-cancel">Cancel</button><button type="button" class="dialog-confirm accent">Link ' + m.length + '</button></div></div>';
+        '<h3 id="auLkT">Folders and authors</h3>' +
+        '<p>Nothing changes until you tap Apply.</p>' +
+        '<div class="pf-chk-list au-lk-list">' +
+          (m.length ? '<details open><summary><b>Link to the author with the same name</b><span>' + m.length + '</span></summary>' + m.map(function (x) { return '<div class="au-lk"><b>' + esc(x.name) + '</b><span aria-hidden="true">→</span><span>' + esc(x.folder) + '</span></div>'; }).join('') + '</details>' : '') +
+          (mk.length ? '<details' + (m.length ? '' : ' open') + '><summary><b>New author for each folder without one</b><span>' + mk.length + '</span></summary><p>' + mk.map(function (f) { return esc(f.name); }).join(', ') + '</p></details>' : '') +
+        '</div>' +
+        '<div class="dialog-actions"><button type="button" class="dialog-cancel">Cancel</button><button type="button" class="dialog-confirm accent">Apply</button></div></div>';
       document.body.appendChild(bd);
       function close() { bd.remove(); document.removeEventListener('keydown', onKey); }
       function onKey(e) { if (e.key === 'Escape') close(); }
@@ -225,7 +242,7 @@ document.addEventListener('DOMContentLoaded', function () {
       ok.addEventListener('click', function () {
         ok.disabled = true;
         postJSON('/authors/folders/match', { apply: true }).then(function (r) {
-          close(); showToast('Linked ' + r.linked + (r.linked === 1 ? ' folder' : ' folders'), 'success');
+          close(); showToast('Linked ' + r.linked + ' · ' + r.created + ' new ' + (r.created === 1 ? 'author' : 'authors') + ' (add their links)', 'success', 4000);
           setTimeout(function () { location.reload(); }, 900);
         }, function (err) { close(); showToast(err.message, 'error'); });
       });

@@ -2013,3 +2013,12 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .au-lk { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 10px; align-items: center; padding: 9px 14px; border-radius: 10px; background: rgba(255,255,255,0.7); font-size: 14px; }
 .au-lk b { font-weight: 600; overflow-wrap: anywhere; }
 .au-lk span { color: rgba(58,50,42,0.72); overflow-wrap: anywhere; }
+
+.au-warn { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -4px 0 16px; padding: 12px 16px; border-radius: 13px; background: rgba(214,158,46,0.14); border: 1px solid rgba(183,121,31,0.3); color: #74490D; font-size: 14px; line-height: 1.45; }
+.au-warn svg { flex: none; }
+.au-warn span { flex: 1 1 260px; }
+.au-warn b { font-weight: 700; }
+.au-warn-btn { border: 1px solid rgba(116,73,13,0.35); background: rgba(255,255,255,0.6); color: #74490D; font: inherit; font-size: 13.5px; font-weight: 700; padding: 7px 14px; border-radius: 9px; cursor: pointer; }
+.au-warn-btn:hover, .au-warn-btn[aria-pressed="true"] { background: #74490D; color: #FFF8F0; }
+.au-nolink { align-self: flex-start; margin-top: 3px; font-size: 11.5px; font-weight: 700; color: #74490D; background: rgba(214,158,46,0.16); padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.au-lk-list details .au-lk { margin-top: 6px; }
