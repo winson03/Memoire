@@ -1901,7 +1901,8 @@ li[data-status="error"] .imp-state { color: #b24a32; }
 .au-import:focus-within { outline: 2px solid var(--accent); }
 .au-foot { padding: 14px 22px; font-size: 13.5px; color: rgba(58,50,42,0.72); }
 .au-foot b { font-weight: 700; color: var(--ink); }
-.au-av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #FFF8F0; }
+.au-av { position: relative; overflow: hidden; flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #FFF8F0; }
+.au-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .au-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .au-search { flex: 1 1 320px; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-radius: 13px; background: rgba(255,255,255,0.78); border: 1px solid rgba(255,255,255,0.95); color: rgba(58,50,42,0.6); }

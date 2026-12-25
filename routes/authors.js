@@ -4,6 +4,7 @@
 // exported from the Google Sheet.
 const express = require('express');
 const multer = require('multer');
+const fs = require('fs');
 const router = express.Router();
 const { ensureAuth } = require('../middleware/auth');
 const Authors = require('../lib/authors');
@@ -14,6 +15,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 
 router.use(ensureAuth);
 
 router.get('/', (req, res) => {
+  Authors.backfillAvatars(req.user.id);
   res.render('authors', {
     path: '/authors',
     authors: Authors.listFor(req.user.id),
@@ -42,7 +44,16 @@ router.post('/lists/:kind/rename', (req, res) => {
 router.post('/', (req, res) => {
   const b = req.body || {};
   if (!String(b.name || '').trim()) return res.status(400).json({ error: 'Give the account a name.' });
-  res.json({ ok: true, author: Authors.create(req.user.id, b) });
+  const a = Authors.create(req.user.id, b);
+  if (a.url) Authors.refreshAvatar(a.id);
+  res.json({ ok: true, author: a });
+});
+
+router.get('/:id/avatar', (req, res) => {
+  const a = Authors.find(Number(req.params.id), req.user.id);
+  if (!a || !a.avatar || !fs.existsSync(Authors.avatarPath(a.avatar))) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=604800');
+  res.type('image/webp').sendFile(Authors.avatarPath(a.avatar));
 });
 
 router.post('/import', upload.single('file'), (req, res) => {
@@ -66,7 +77,10 @@ router.post('/:id', (req, res) => {
   if (!Authors.find(id, req.user.id)) return res.status(404).json({ error: 'That author is gone.' });
   const b = req.body || {};
   if (!String(b.name || '').trim()) return res.status(400).json({ error: 'Give the account a name.' });
-  res.json({ ok: true, author: Authors.update(id, req.user.id, b) });
+  const before = Authors.find(id, req.user.id);
+  const a = Authors.update(id, req.user.id, b);
+  if (a.url && a.url !== before.url) Authors.refreshAvatar(id);
+  res.json({ ok: true, author: a });
 });
 
 router.post('/:id/delete', (req, res) => {

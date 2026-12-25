@@ -55,7 +55,7 @@
               <div class="au-row" tabindex="0" role="button" data-id="<%= a.id %>" data-p="<%= a.platform || 'No platform' %>" data-c="<%= JSON.stringify(list(a.characters)) %>"
                    data-q="<%= [a.name, a.platform, a.characters, a.note].join(' ').toLowerCase() %>" aria-label="Edit <%= a.name %>">
                 <span class="au-name">
-                  <span class="au-av" aria-hidden="true" style="background: <%= tint(a.name) %>"><%= ini %></span>
+                  <span class="au-av" aria-hidden="true" style="background: <%= tint(a.name) %>"><%= ini %><% if (a.avatar) { %><img src="/authors/<%= a.id %>/avatar?v=<%= encodeURIComponent(a.avatar) %>" alt="" loading="lazy" onerror="this.remove()"><% } %></span>
                   <span class="au-who">
                     <% if (hasUrl) { %><a class="au-go" href="<%= a.url %>" target="_blank" rel="noopener noreferrer" title="Open <%= a.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) %>"><b><%= a.name %></b><span aria-hidden="true">↗</span></a><% } else { %><b><%= a.name %></b><% } %>
                     <% if (a.note) { %><small><%= a.note %></small><% } %>
