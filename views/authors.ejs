@@ -124,6 +124,9 @@ document.addEventListener('DOMContentLoaded', function () {
       var hit = [].find.call(selP.options, function (o) { return o.value && o.value.toLowerCase() === want.toLowerCase(); });
       if (hit) { selP.value = hit.value; selP.dispatchEvent(new Event('change')); }
     }
+    // Opened from a folder in the library: search for that author.
+    var wantQ = new URLSearchParams(location.search).get('q');
+    if (wantQ) q.value = wantQ;
     q.addEventListener('input', filter);
     selP.addEventListener('change', filter);
     selC.addEventListener('change', filter);

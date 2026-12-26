@@ -344,6 +344,13 @@ async function libraryPage(req, res) {
     folderCards,
     allCover,
     activeFolder: active ? { id: active.id, name: active.name } : null,
+    // The author linked to this folder, with their link and platform's site.
+    folderAuthor: active ? (() => {
+      const a = Authors.listFor(req.user.id).find((x) => x.folder_id === active.id);
+      if (!a) return null;
+      const site = a.platform ? Authors.platformSites(req.user.id)[a.platform.toLowerCase()] || null : null;
+      return { id: a.id, name: a.name, url: /^https?:\/\//i.test(a.url || '') ? a.url : '', avatar: !!a.avatar, platform: a.platform || '', site };
+    })() : null,
     allCount: books.length + allImages.length,
     items: pageItems,
     storyTotal: stories.length,
@@ -506,6 +513,13 @@ async function favouritesPage(req, res) {
     allCover,
     allCount: allFavBooks.length + allFavImages.length,
     activeFolder: active ? { id: active.id, name: active.name } : null,
+    // The author linked to this folder, with their link and platform's site.
+    folderAuthor: active ? (() => {
+      const a = Authors.listFor(req.user.id).find((x) => x.folder_id === active.id);
+      if (!a) return null;
+      const site = a.platform ? Authors.platformSites(req.user.id)[a.platform.toLowerCase()] || null : null;
+      return { id: a.id, name: a.name, url: /^https?:\/\//i.test(a.url || '') ? a.url : '', avatar: !!a.avatar, platform: a.platform || '', site };
+    })() : null,
     folderNames: Object.fromEntries(folders.map((f) => [f.id, f.name])),
     items: pageItems,
     storyTotal: stories.length,

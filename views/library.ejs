@@ -80,6 +80,20 @@
         <div class="g-head">
           <div>
             <h2 class="g-title"><%= heading %> <span class="g-count"><%= query ? ('matching “' + query + '” · ') : '' %><%= countLine(storyTotal, photoTotal) %></span></h2>
+            <% if (typeof folderAuthor !== 'undefined' && folderAuthor) { var fa = folderAuthor; %>
+              <div class="g-author">
+                <% if (fa.url) { %><a class="g-au" href="<%= fa.url %>" target="_blank" rel="noopener noreferrer" title="Open <%= fa.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) %>"><% } else { %><a class="g-au" href="/authors?q=<%= encodeURIComponent(fa.name) %>" title="Add their link on the Authors page"><% } %>
+                  <span class="g-au-pic" aria-hidden="true"><%= fa.name.replace(/^@/, '').charAt(0).toUpperCase() %><% if (fa.avatar) { %><img src="/authors/<%= fa.id %>/avatar" alt="" loading="lazy" onerror="this.remove()"><% } %></span>
+                  <span><%= fa.name %></span><span class="g-au-ext" aria-hidden="true"><%= fa.url ? '↗' : '' %></span><% if (!fa.url) { %><span class="g-au-nolink">No link</span><% } %>
+                </a>
+                <% if (fa.platform) { %>
+                  <% if (fa.site) { %><a class="g-au g-au-plat" href="https://<%= fa.site %>/" target="_blank" rel="noopener noreferrer" title="Open <%= fa.site %>"><% } else { %><a class="g-au g-au-plat" href="/authors?platform=<%= encodeURIComponent(fa.platform) %>"><% } %>
+                    <span class="g-au-logo" aria-hidden="true"><%= fa.platform.charAt(0).toUpperCase() %><% if (fa.site) { %><img src="/platforms/logo/<%= encodeURIComponent(fa.site) %>" alt="" loading="lazy" onerror="this.remove()"><% } %></span>
+                    <span><%= fa.platform %></span><span class="g-au-ext" aria-hidden="true"><%= fa.site ? '↗' : '' %></span>
+                  </a>
+                <% } %>
+              </div>
+            <% } %>
           </div>
           <div class="g-tools">
             <label class="g-sortsel">
