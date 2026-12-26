@@ -127,7 +127,23 @@ document.addEventListener('DOMContentLoaded', function () {
     q.addEventListener('input', filter);
     selP.addEventListener('change', filter);
     selC.addEventListener('change', filter);
+    // Coming back from a save or delete: keep the search, filters and scroll.
+    var kept = null;
+    try { kept = JSON.parse(sessionStorage.getItem('auView') || 'null'); sessionStorage.removeItem('auView'); } catch (e) {}
+    if (kept) {
+      q.value = kept.q || '';
+      [[selP, kept.p], [selC, kept.c]].forEach(function (x) {
+        if (x[1] && [].some.call(x[0].options, function (o) { return o.value === x[1]; })) { x[0].value = x[1]; x[0].dispatchEvent(new Event('change')); }
+      });
+      if (kept.miss && missBtn) { missBtn.setAttribute('aria-pressed', 'true'); missBtn.textContent = 'Show all'; }
+    }
     filter();
+    if (kept && kept.y) requestAnimationFrame(function () { window.scrollTo(0, kept.y); });
+  }
+  function reloadKeep() {
+    try { sessionStorage.setItem('auView', JSON.stringify({ q: q ? q.value : '', p: selP ? selP.value : '', c: selC ? selC.value : '',
+      miss: !!(missBtn && missBtn.getAttribute('aria-pressed') === 'true'), y: window.scrollY })); } catch (e) {}
+    location.reload();
   }
 
   // ── Add / edit form ──
@@ -194,13 +210,13 @@ document.addEventListener('DOMContentLoaded', function () {
         note: form.elements.note.value,
       };
       var btn = form.querySelector('.dialog-confirm'); btn.disabled = true;
-      postJSON(a ? '/authors/' + a.id : '/authors', body).then(function () { location.reload(); }, function (err) { btn.disabled = false; showToast(err.message, 'error'); });
+      postJSON(a ? '/authors/' + a.id : '/authors', body).then(function () { reloadKeep(); }, function (err) { btn.disabled = false; showToast(err.message, 'error'); });
     });
     var del = bd.querySelector('.au-del');
     if (del) del.addEventListener('click', function () {
       close();
       openDialog({ title: 'Delete ' + a.name + '?', body: 'This removes the author from your list. It can’t be undone.', confirmLabel: 'Delete', danger: true,
-        onConfirm: function () { postJSON('/authors/' + a.id + '/delete').then(function () { location.reload(); }, function (err) { showToast(err.message, 'error'); }); } });
+        onConfirm: function () { postJSON('/authors/' + a.id + '/delete').then(function () { reloadKeep(); }, function (err) { showToast(err.message, 'error'); }); } });
     });
   }
   document.getElementById('auAdd').addEventListener('click', function () { openForm(null); });
