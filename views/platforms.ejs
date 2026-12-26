@@ -1,6 +1,22 @@
 <%- include('partials/head', { title: 'Platforms' }) %>
 <%
   var total = platforms.reduce(function(t, p){ return t + p.n; }, 0) + unlisted.reduce(function(t, p){ return t + p.n; }, 0);
+  var used = platforms.filter(function(p){ return p.n > 0; }), empty = platforms.filter(function(p){ return !p.n; });
+  var TINTS = ['#5C7BA8', '#B8663F', '#6B8F5E', '#8A6AA0', '#B0704A', '#3B86B8', '#C45A86', '#7A6A55'];
+  function tint(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; return TINTS[h % TINTS.length]; }
+  function pct(n) { var all = total + none; return all ? Math.max(1, Math.round(n / all * 100)) + '%' : ''; }
+  function mark(p, cls) { %><span class="pf-mark <%= cls || '' %>" style="background: <%= tint(p.name) %>" aria-hidden="true"><%= p.name.charAt(0).toUpperCase() %><% if (p.site) { %><img src="/platforms/logo/<%= encodeURIComponent(p.site) %>" alt="" loading="lazy" onerror="this.remove()"><% } %></span><% }
+  function card(p, un) { %>
+    <div class="pf-card<%= un ? ' pf-card-un' : '' %>" data-name="<%= p.name %>" data-n="<%= p.n %>" data-un="<%= un ? 1 : '' %>">
+      <div class="pf-card-top">
+        <% mark(p) %>
+        <span class="pf-name"><%= p.name %></span>
+        <button type="button" class="pf-more" aria-label="Rename or remove <%= p.name %>" aria-haspopup="menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+      </div>
+      <div class="pf-count"><b><%= p.n %></b><span><%= p.n === 1 ? 'author' : 'authors' %><%= p.n ? ' · ' + pct(p.n) : '' %></span></div>
+      <a class="pf-see" href="/authors?platform=<%= encodeURIComponent(p.name) %>">See authors <span aria-hidden="true">→</span></a>
+    </div>
+  <% }
 %>
 <div class="shell">
   <%- include('partials/sidebar') %>
@@ -8,56 +24,43 @@
     <%- include('partials/topbar', { pageTitle: 'Platforms', searchAction: '/library' }) %>
     <div class="content">
       <div class="page pf-page" id="pfPage" data-items="<%= JSON.stringify(platforms.map(function(p){ return p.name; })) %>">
-        <div class="au-head">
-          <p class="au-lede">Where your authors post. Tap a platform to see its authors. <span class="au-total"><%= platforms.length %> <%= platforms.length === 1 ? 'platform' : 'platforms' %></span></p>
-          <div class="pf-top">
-          <button type="button" class="btn btn-soft" id="pfCheck">Check from links</button>
+        <p class="au-lede"><%= platforms.length %> <%= platforms.length === 1 ? 'platform' : 'platforms' %> · <%= total + none %> <%= total + none === 1 ? 'author' : 'authors' %></p>
+        <div class="pf-bar">
           <form class="pf-add" id="pfAdd" autocomplete="off">
             <input class="input" maxlength="100" placeholder="Add a platform, e.g. Bluesky" aria-label="Platform name">
             <button type="submit" class="btn btn-accent">Add</button>
           </form>
-          </div>
+          <button type="button" class="btn btn-soft" id="pfCheck">Check from links</button>
         </div>
 
         <% if (!platforms.length && !unlisted.length) { %>
           <div class="empty"><div class="et">No platforms yet</div><div class="eh">Add one above, like X, Youtube or Pixiv.</div></div>
         <% } %>
 
-        <div class="pf-grid">
-          <% platforms.forEach(function(p){ %>
-            <div class="pf-card" data-name="<%= p.name %>">
-              <a class="pf-open" href="/authors?platform=<%= encodeURIComponent(p.name) %>">
-                <span class="pf-name"><%= p.name %></span>
-                <span class="pf-n"><%= p.n %> <%= p.n === 1 ? 'author' : 'authors' %></span>
-              </a>
-              <div class="pf-acts">
-                <button type="button" class="pf-act" data-act="rename" data-n="<%= p.n %>">Rename</button>
-                <button type="button" class="pf-act pf-rm" data-act="remove" data-n="<%= p.n %>">Remove</button>
-              </div>
-            </div>
-          <% }) %>
-        </div>
+        <% if (used.length) { %><div class="pf-grid"><% used.forEach(function(p){ card(p); }) %></div><% } %>
 
-        <% if (unlisted.length) { %>
-          <h2 class="pf-sub">Not in your list</h2>
-          <p class="pf-sub-l">Your authors use these names, but they aren’t platforms in your list yet. Rename one to merge it, for example Twitter → X, or add it as it is.</p>
-          <div class="pf-grid">
-            <% unlisted.forEach(function(p){ %>
-              <div class="pf-card pf-card-un" data-name="<%= p.name %>">
-                <a class="pf-open" href="/authors?platform=<%= encodeURIComponent(p.name) %>">
-                  <span class="pf-name"><%= p.name %></span>
-                  <span class="pf-n"><%= p.n %> <%= p.n === 1 ? 'author' : 'authors' %></span>
-                </a>
-                <div class="pf-acts">
-                  <button type="button" class="pf-act" data-act="rename" data-n="<%= p.n %>">Rename</button>
-                  <button type="button" class="pf-act" data-act="add">Add to list</button>
-                </div>
-              </div>
+        <% if (empty.length) { %>
+          <div class="pf-empty">
+            <span class="pf-empty-l">No authors yet:</span>
+            <% empty.forEach(function(p){ %>
+              <span class="pf-chip pf-card" data-name="<%= p.name %>" data-n="0"><% mark(p, 'pf-mark-s') %><%= p.name %><button type="button" class="pf-more" aria-label="Rename or remove <%= p.name %>" aria-haspopup="menu"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></span>
             <% }) %>
           </div>
         <% } %>
 
-        <% if (none) { %><p class="pf-none"><a href="/authors?platform=No%20platform"><%= none %> <%= none === 1 ? 'author has' : 'authors have' %> no platform <span>Show them →</span></a></p><% } %>
+        <% if (unlisted.length) { %>
+          <h2 class="pf-sub">Not in your list</h2>
+          <p class="pf-sub-l">Your authors use these names, but they aren’t platforms in your list yet. Rename one to merge it, for example Twitter → X, or add it as it is.</p>
+          <div class="pf-grid"><% unlisted.forEach(function(p){ card(p, true); }) %></div>
+        <% } %>
+
+        <% if (none) { %>
+          <a class="pf-nobox" href="/authors?platform=No%20platform">
+            <b><%= none %> <%= none === 1 ? 'author has' : 'authors have' %> no platform</b>
+            <span class="pf-nobox-h">Add their link and Check from links fills it in.</span>
+            <span class="pf-nobox-go">Show them →</span>
+          </a>
+        <% } %>
       </div>
     </div>
   </main>
@@ -115,11 +118,34 @@ document.addEventListener('DOMContentLoaded', function () {
     }, function (err) { btn.disabled = false; showToast(err.message, 'error'); });
   });
 
+  // ⋯ menu on each platform: Rename, and Remove (or Add to list).
+  var menu = null;
+  function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+  document.addEventListener('mousedown', function (e) { if (menu && !menu.contains(e.target) && !e.target.closest('.pf-more')) closeMenu(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
   page.addEventListener('click', function (e) {
-    var b = e.target.closest('.pf-act'); if (!b) return;
-    var name = b.closest('.pf-card').dataset.name, n = Number(b.dataset.n || 0);
-    if (b.dataset.act === 'add') return saveList(items.concat([name]), 'Added ' + name);
-    if (b.dataset.act === 'remove') {
+    var more = e.target.closest('.pf-more');
+    if (more) {
+      e.preventDefault();
+      var had = menu && menu.dataset.for === more.closest('.pf-card').dataset.name; closeMenu(); if (had) return;
+      var c = more.closest('.pf-card');
+      menu = document.createElement('div'); menu.className = 'pf-menu'; menu.setAttribute('role', 'menu'); menu.dataset.for = c.dataset.name;
+      menu.innerHTML = '<button type="button" role="menuitem" data-act="rename">Rename</button>' +
+        (c.dataset.un ? '<button type="button" role="menuitem" data-act="add">Add to list</button>' : '<button type="button" role="menuitem" class="pf-menu-rm" data-act="remove">Remove</button>');
+      document.body.appendChild(menu);
+      var r = more.getBoundingClientRect();
+      menu.style.top = (window.scrollY + r.bottom + 6) + 'px';
+      menu.style.left = Math.max(8, window.scrollX + r.right - menu.offsetWidth) + 'px';
+      menu.querySelector('button').focus();
+      menu.addEventListener('click', function (ev) {
+        var b = ev.target.closest('button'); if (!b) return;
+        closeMenu(); act(b.dataset.act, c.dataset.name, Number(c.dataset.n || 0));
+      });
+    }
+  });
+  function act(what, name, n) {
+    if (what === 'add') return saveList(items.concat([name]), 'Added ' + name);
+    if (what === 'remove') {
       return openDialog({ title: 'Remove “' + name + '”?', body: n ? 'It leaves your list. The ' + n + (n === 1 ? ' author' : ' authors') + ' with it keep it, and it shows under “Not in your list”.' : 'It leaves your list.',
         confirmLabel: 'Remove', danger: true, onConfirm: function () { saveList(items.filter(function (v) { return v !== name; }), 'Removed ' + name); } });
     }
@@ -132,7 +158,7 @@ document.addEventListener('DOMContentLoaded', function () {
           setTimeout(function () { location.reload(); }, 800);
         }, function (err) { showToast(err.message, 'error'); });
       } });
-  });
+  }
 });
 </script>
 <%- include('partials/foot') %>
