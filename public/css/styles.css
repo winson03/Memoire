@@ -1990,6 +1990,13 @@ li[data-status="error"] .imp-state { color: #b24a32; }
   .pf-card-top .pf-more { width: 32px; height: 32px; margin-left: -4px; }
   .pf-count b { font-size: 38px; }
 }
+.pf-site { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 36px; color: var(--ink); text-decoration: none; border-radius: 10px; }
+.pf-chip .pf-site { gap: 8px; }
+.pf-site:hover .pf-name, .pf-chip .pf-site:hover { color: var(--accent); }
+.pf-site:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pf-site .pf-name { flex: 0 1 auto; }
+.pf-ext { flex: none; margin-right: auto; font-size: 13px; color: rgba(58,50,42,0.5); }
+.pf-site:hover .pf-ext { color: var(--accent); }
 .pf-more { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: rgba(58,50,42,0.6); cursor: pointer; }
 .pf-more:hover { background: rgba(194,104,62,0.1); color: var(--accent); }
 .pf-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

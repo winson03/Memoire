@@ -9,8 +9,9 @@
   function card(p, un) { %>
     <div class="pf-card<%= un ? ' pf-card-un' : '' %>" data-name="<%= p.name %>" data-n="<%= p.n %>" data-un="<%= un ? 1 : '' %>">
       <div class="pf-card-top">
+        <% if (p.site) { %><a class="pf-site" href="https://<%= p.site %>/" target="_blank" rel="noopener noreferrer" title="Open <%= p.site %>"><% mark(p) %><span class="pf-name"><%= p.name %></span><span class="pf-ext" aria-hidden="true">↗</span></a><% } else { %>
         <% mark(p) %>
-        <span class="pf-name"><%= p.name %></span>
+        <span class="pf-name"><%= p.name %></span><% } %>
         <button type="button" class="pf-more" aria-label="Rename or remove <%= p.name %>" aria-haspopup="menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
       </div>
       <div class="pf-count"><b><%= p.n %></b><span><%= p.n === 1 ? 'author' : 'authors' %><%= p.n ? ' · ' + pct(p.n) : '' %></span></div>
@@ -43,7 +44,7 @@
           <div class="pf-empty">
             <span class="pf-empty-l">No authors yet:</span>
             <% empty.forEach(function(p){ %>
-              <span class="pf-chip pf-card" data-name="<%= p.name %>" data-n="0"><% mark(p, 'pf-mark-s') %><%= p.name %><button type="button" class="pf-more" aria-label="Rename or remove <%= p.name %>" aria-haspopup="menu"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></span>
+              <span class="pf-chip pf-card" data-name="<%= p.name %>" data-n="0"><% if (p.site) { %><a class="pf-site" href="https://<%= p.site %>/" target="_blank" rel="noopener noreferrer" title="Open <%= p.site %>"><% mark(p, 'pf-mark-s') %><%= p.name %></a><% } else { %><% mark(p, 'pf-mark-s') %><%= p.name %><% } %><button type="button" class="pf-more" aria-label="Rename or remove <%= p.name %>" aria-haspopup="menu"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></span>
             <% }) %>
           </div>
         <% } %>
