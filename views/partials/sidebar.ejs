@@ -13,18 +13,21 @@
     return p.startsWith('/' + key);
   }
   var u = currentUser || { name: 'Guest', initials: 'G', role: 'storyteller' };
-  // Grouped by what you're doing. Tools and Account fold shut (remembered in
-  // this browser) — a group always opens when you're on one of its pages.
+  // Grouped by what you're doing. Every titled group folds; all start open,
+  // and one you shut stays shut in this browser — except the group holding
+  // the page you're on, which always opens.
   var navGroups = [
     { label: null, items: [
       { key: 'dashboard',  label: 'Dashboard',    href: '/dashboard' },
       { key: 'discover',   label: 'Discover',     href: '/discover' },
     ] },
-    { label: 'Library', items: [
+    { label: 'Library', fold: true, items: [
       { key: 'library',    label: 'Your library', href: '/library' },
       { key: 'inbox',      label: 'Inbox',        href: '/inbox', badge: (typeof navCounts !== 'undefined' && navCounts.inbox) || 0 },
       { key: 'favourites', label: 'Favourites',   href: '/favourites' },
       { key: 'bookmarks',  label: 'Bookmarks',    href: '/bookmarks' },
+    ] },
+    { label: 'Creators', fold: true, items: [
       { key: 'authors',    label: 'Authors',      href: '/authors' },
       { key: 'platforms',  label: 'Platforms',    href: '/platforms' },
     ] },
@@ -68,7 +71,7 @@
         <% }) %>
       <% } %>
       <% if (g.fold) { %>
-        <details class="nav-group" data-nav-group="<%= g.label %>" <%= hasActive ? 'open data-active' : '' %>>
+        <details class="nav-group" data-nav-group="<%= g.label %>" open <%= hasActive ? 'data-active' : '' %>>
           <% var groupBadge = g.items.reduce(function(t, n){ return t + (n.badge || 0); }, 0); %>
           <summary class="nav-group-label nav-group-toggle"><%= g.label %><% if (groupBadge) { %><span class="nav-badge nav-group-badge" title="<%= groupBadge %> due soon"><%= groupBadge %></span><% } %><span class="nav-chev" aria-hidden="true">▾</span></summary>
           <% rows() %>

@@ -779,13 +779,13 @@ const UploadQueue = (() => {
   };
 })();
 
-// ── Sidebar: foldable groups (Tools, Account, Admin) remember open/shut ─────
-// A group holding the page you're on always stays open.
+// ── Sidebar: every group folds and remembers being shut ────────────────────
+// Groups start open; a group holding the page you're on always stays open.
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('details[data-nav-group]').forEach((d) => {
-    const key = 'navGroup:' + d.dataset.navGroup;
+    const key = 'navFold:' + d.dataset.navGroup;
     if (!d.hasAttribute('data-active')) {
-      try { d.open = localStorage.getItem(key) === 'open'; } catch (_) { /* private mode */ }
+      try { d.open = localStorage.getItem(key) !== 'shut'; } catch (_) { /* private mode */ }
     }
     d.addEventListener('toggle', () => { try { localStorage.setItem(key, d.open ? 'open' : 'shut'); } catch (_) { /* ignore */ } });
   });
